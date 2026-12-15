@@ -80,8 +80,36 @@ The feet still rise less than on the shipped robots (A3 32 of 58 mm, G1 36 of 46
 `robot_height` lifts them further (36 mm at ratio 1.07) at the price of a scale above the rest-pose fit. The ankle
 pitch is at its limit of −0.68 rad in the crouch (17 % of the frames).
 
-Not tested: BONES-SEED clips, PARC clips, and motions with a side bend, which the single waist joint and the narrow
-ankle roll make the hard case.
+## Spine-bend check
+
+`tools/check_waist_bend.py` solves a synthetic clip that needs no dataset: a standing human with planted feet bends
+its spine 25° to each side, 40° forward and twists 40° each way. On this robot and, for reference, the two robots
+with three waist joints:
+
+| | T800 Pro | A3 | G1 |
+|---|---|---|---|
+| hard-constraint violations | none | none | none |
+| slot error standing, cm at human scale | 4.21 | 3.87 | 4.03 |
+| slot error in the side bend, mean | 4.55 | 3.97 | 4.03 |
+| slot error in the forward bend, mean | 4.46 | 4.05 | 4.02 |
+| slot error in the twist, mean | 4.27 | 4.05 | 4.06 |
+| pelvis tilt in the side bend, max | 13.6° | 1.9° | 2.5° |
+| pelvis tilt in the forward bend, max | 23.6° | 4.1° | 5.9° |
+| waist yaw used | −32° to 34° | −32° to 31° | −36° to 36° |
+| sole slip, cm/s | 0.25 | 0.07 | 0.00 |
+
+The T800 Pro takes the twist in its waist joint and the two bends in the pelvis: the whole trunk tilts over the
+hips, the feet stay planted, and no joint reaches a limit (each ankle roll reaches 8° on the side where its range is 20°). The slot error
+grows by 0.3 cm in the bends, where it stays flat on the robots with a waist roll and pitch.
+
+## Tests
+
+`uv run pytest` runs the test suite of roto on every asset directory, this one included: the assets agree, every
+hinge has its URDF range and velocity limit, one hull collider per body, and `roto one` on the test clip.
+
+Not tested: BONES-SEED clips and PARC clips (no data in the repository), so real motions with large steps, floor
+contact of the hands or knees, or fast wrist motion (the 1 rad/s limit) have not run on this robot. The PARC
+binding keeps the height-extent scale; the height fit applies to the SOMA binding only.
 
 ## Binding
 

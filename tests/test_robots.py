@@ -16,6 +16,9 @@ from roto.retarget import Solver, SqpConfig, load_robot, solve
 from roto.retarget.problem import ASSET_DIR
 
 ASSETS = sorted(p.parent for p in ASSET_DIR.parent.glob("*/retarget_slots.npz"))
+# the links tools/build_colliders.py drops, for a robot whose dropped links are not the waist roll and ankle pitch
+# links: the T800 Pro has no waist roll link, and its wrist pitch and head pitch links lie inside their neighbours
+DROPPED = {"t800pro": ["link_head_pitch", "link_wrist_pitch_l", "link_wrist_pitch_r"]}
 
 
 @pytest.mark.parametrize("asset_dir", ASSETS, ids=lambda p: p.name)
@@ -39,14 +42,15 @@ def test_assets_agree(asset_dir):
 @pytest.mark.parametrize("asset_dir", ASSETS, ids=lambda p: p.name)
 def test_every_body_with_visual_meshes_has_one_collider(asset_dir):
     """Every body with visual meshes has one collider (the convex hull of those meshes, tools/build_colliders.py);
-    those of the waist roll and the ankle pitch links are in no self-collision pair and collide with no geom."""
+    those of the dropped links (DROPPED; the waist roll and the ankle pitch links where the robot is not listed) are in
+    no self-collision pair and collide with no geom."""
     m = kin.load_model(load_robot(asset_dir).model_path)
     vis = {int(m.geom_bodyid[g]) for g, _ in kin.visual_meshes(m)}
     col = {b: collision.collision_geoms(m, b) for b in range(1, m.nbody)}
     assert {b for b, g in col.items() if g} == vis and all(len(col[b]) == 1 for b in vis)
     out = sorted(vis - set(collision.tree_pairs(m).ravel().tolist()))
-    assert sorted(m.body(b).name.lower() for b in out) == ["left_ankle_pitch_link", "right_ankle_pitch_link",
-                                                          "waist_roll_link"]
+    assert sorted(m.body(b).name.lower() for b in out) == DROPPED.get(
+        asset_dir.name, ["left_ankle_pitch_link", "right_ankle_pitch_link", "waist_roll_link"])
     assert all(m.geom_conaffinity[g] == 0 and not (m.geom_contype[g] & m.geom_conaffinity).any() for b in out
                for g in col[b])
 

@@ -10,15 +10,16 @@ terrain) are hard constraints that every SQP iterate holds. The outputs are trai
 ## This fork: EngineAI T800 Pro
 
 This repository is [qiayuanl/roto](https://github.com/qiayuanl/roto) with one more robot, the EngineAI (众擎) T800 Pro,
-whose waist has a single yaw joint: [assets/t800pro](assets/t800pro/README.md). It adds the asset directory and two
-tools, `tools/build_t800pro_model.py` and `tools/fit_robot_height.py`; the roto code is unchanged.
+whose waist has a single yaw joint: [assets/t800pro](assets/t800pro/README.md). It adds the asset directory and three
+tools, `tools/build_t800pro_model.py`, `tools/fit_robot_height.py` and `tools/check_waist_bend.py`; the roto source
+is unchanged, and one test takes the dropped collider links per robot.
 
 ```
 uv run roto one CLIP.bvh OUT.npz --robot assets/t800pro
 ```
 
-The shipped SOMA binding is bound to the public test rig, not to BONES-SEED, and has run on the synthetic test clip
-only; the asset README says how to bind to your own rig and what is not tested.
+The shipped SOMA binding is bound to the public test rig, not to BONES-SEED, and has run on synthetic clips only
+(the test clip and a spine-bend check); the asset README says how to bind to your own rig and what is not tested.
 
 ## Robots and sources
 
