@@ -37,7 +37,7 @@ from your own BONES-SEED download ([Install](#install)).
 Linux x86_64 with AVX2 and FMA, [uv](https://docs.astral.sh/uv/) and a C++ toolchain (gcc, g++, make, patch):
 
 ```
-git clone https://github.com/qiayuanl/roto && cd roto
+git clone https://github.com/mo704507064/roto_T800pro && cd roto_T800pro
 uv sync              # Python 3.14 environment; builds roto's C++ core
 uv run roto --help
 ```
