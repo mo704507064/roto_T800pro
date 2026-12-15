@@ -124,6 +124,45 @@ uv run --no-project --python 3.12 --with-requirements tools/bind_requirements.tx
 uv run python tools/fit_robot_height.py $T <SOMA rig>
 ```
 
+## BONES-SEED workflow
+
+From the checkout, with the BONES-SEED download in `~/bones_seed` (`soma_shapes/` and the extracted
+`soma_uniform/bvh/`). In a shell that has sourced ROS, run `unset PYTHONPATH` first: the ROS Python packages on
+it break `pytest` and can shadow packages of the environments.
+
+1. The rig and the binding, once (the binding trains for 500 epochs on the CPU):
+
+```
+uv sync --group prepare
+uv run roto prepare --bones-seed ~/bones_seed
+uv run --no-project --python 3.12 --with-requirements tools/bind_requirements.txt \
+    python tools/bind_robot.py assets/t800pro ~/.cache/roto/soma_rig.npz
+uv run python tools/fit_robot_height.py assets/t800pro ~/.cache/roto/soma_rig.npz
+uv run pytest -n 4 tests/test_robots.py
+```
+
+`pytest` then tests the new binding on the test rig, which shares the mesh topology; `check_waist_bend.py` runs on
+it too.
+
+2. A stem list. Every clip of the tree, without the mirrored copies (names that end in `_M`), then a sample:
+
+```
+B=~/bones_seed/soma_uniform/bvh
+(cd $B && for f in */*.bvh; do k=${f#*/}; echo "${f%%/*}__${k%.bvh}"; done) | grep -v '_M$' > all_stems.txt
+grep -i -E 'walk|run|jump|kick|punch|dance|squat|turn' all_stems.txt | shuf -n 300 --random-source=<(yes) > stems.txt
+```
+
+3. The batch and its summary:
+
+```
+uv run roto run --stems stems.txt --bvh-root $B --out out_t800pro --workers 16 --robot assets/t800pro
+uv run python tools/summarize_run.py out_t800pro --bvh-root $B --csv out_t800pro/summary.csv
+```
+
+`summarize_run.py` prints the status and QA flag counts, the joints at their velocity and position limits, the foot
+lift ratio against the source and the worst clips. `roto run` resumes: a second call solves only the clips without
+an output. Give it flat-ground clips only.
+
 ## Rebuild
 
 `<SDK checkout>` is a checkout of engineai_robotics_native_sdk at the commit above, `<PARC checkout>` one of
