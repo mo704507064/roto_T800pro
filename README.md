@@ -7,12 +7,26 @@ robot joint positions at every frame, with one sequential quadratic programming 
 Joint ranges, the ranges of the MJCF's limited fixed tendons, joint velocity limits and the ground (the floor, or a PARC
 terrain) are hard constraints that every SQP iterate holds. The outputs are training data for robot motion-tracking policies.
 
+## This fork: EngineAI T800 Pro
+
+This repository is [qiayuanl/roto](https://github.com/qiayuanl/roto) with one more robot, the EngineAI (众擎) T800 Pro,
+whose waist has a single yaw joint: [assets/t800pro](assets/t800pro/README.md). It adds the asset directory and two
+tools, `tools/build_t800pro_model.py` and `tools/fit_robot_height.py`; the roto code is unchanged.
+
+```
+uv run roto one CLIP.bvh OUT.npz --robot assets/t800pro
+```
+
+The shipped SOMA binding is bound to the public test rig, not to BONES-SEED, and has run on the synthetic test clip
+only; the asset README says how to bind to your own rig and what is not tested.
+
 ## Robots and sources
 
 | robot | model | SOMA BVH | PARC |
 |---|---|---|---|
 | `a3_ultra_t3d0` | AgiBot A3 Ultra T3.0, fingers in a closed fist | default | default |
 | `unitree_g1` | Unitree G1 29-DoF of mjlab, sphere hands | yes | yes |
+| `assets/t800pro` (a path, not a name) | EngineAI T800 Pro, fingers in a closed fist, one waist joint | test-rig binding | yes |
 
 A source needs its binding in the robot's asset directory: `soma_targets.npz` for SOMA BVH, `parc_targets.npz` for
 PARC ([docs/robots.md](docs/robots.md)). SOMA BVH also needs the SOMA rig of BONES-SEED, which `roto prepare` builds

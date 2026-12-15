@@ -1,0 +1,122 @@
+# EngineAI T800 Pro
+
+The EngineAI (众擎) T800 Pro with its fingers frozen in a closed fist. Its waist has one joint, the yaw
+`J12_TORSO_YAW`; there is no waist roll or pitch.
+
+![the test clip of roto on the T800 Pro](preview.png)
+
+| file | content |
+|---|---|
+| `t800pro_retarget.xml` | the MJCF the solver loads, with a free root joint |
+| `meshes/` | the 44 OBJ meshes of the MJCF, unmodified upstream files |
+| `retarget_slots.npz` | the robot side: 426 slots, the bind pose, 5122 floor samples, the foot and centre bodies |
+| `soma_targets.npz` | the SOMA binding, **bound to the public test rig** (see [Binding](#binding)) |
+| `parc_targets.npz` | the PARC binding: 256 slots on 26 bodies |
+| `fist_fingers.json` | the finger joint angles (rad) of the closed fist |
+| `urdf/serial_t800pro.urdf` | the upstream URDF, unmodified: the source of the joint ranges and velocity limits |
+| `licenses/BSD-3-Clause-EngineAI.txt` | the license of the robot description |
+
+The MJCF and meshes derive from
+[engineai-robotics/engineai_robotics_native_sdk](https://github.com/engineai-robotics/engineai_robotics_native_sdk)
+(`assets/resource/robot/t800pro/`, commit `6065bb219e3c15cbf93ab240fcfd737d6f007816`) under the BSD 3-Clause
+License; keep that notice when redistributing.
+
+## Use
+
+`t800pro` is not a name of `roto.ROBOTS`; pass the directory:
+
+```
+uv run roto one CLIP.bvh OUT.npz --robot assets/t800pro
+uv run roto parc CLIP.pkl OUT.npz --robot assets/t800pro
+```
+
+## Model
+
+- Root body `LINK_BASE` with a free joint, and 29 hinges: legs 6 + 6, waist 1 (yaw), arms 7 + 7, head 2. `qpos` has
+  36 entries. Mass 85.23 kg.
+- Each hinge has the `<limit lower upper>` of the URDF as its `range`, and the `<limit velocity>` (rad/s) as the
+  `<custom>` numeric `velocity_limit/<joint>` (`tools/write_urdf_limits.py`). The URDF gives the four wrist joints
+  (`J18`, `J19`, `J32`, `J33`) 1 rad/s, against 23 to 35 rad/s for every other joint; roto enforces it as a hard
+  limit, so the wrists turn slowly. Edit those four numerics if the real limit is higher.
+- Narrow ranges that clips reach: ankle pitch ±0.68 rad, ankle roll −0.35 to 0.17 rad, wrist pitch ±0.44 rad.
+- No finger joints (14 in the upstream model): each finger link is a rigid child of its parent, turned about its
+  joint axis by its angle of `fist_fingers.json` (`tools/build_t800pro_model.py`). The fist is hand-set, not a pose
+  from EngineAI; every angle lies in its joint range.
+- Each hand is one convex hull of its finger meshes on `LINK_WRIST_ROLL_<side>` (`tools/build_hand_hull.py`): extent
+  101.6 x 91.3 x 101.6 mm.
+- 30 collision geoms, one convex hull per body (`tools/build_colliders.py`). Those of the two wrist pitch links and
+  the head pitch link collide with no geom. 301 self-collision pairs.
+- The MJCF holds none of the light, sites, actuators, sensors, textures and materials of the upstream model.
+- The bind pose has all hinges at zero except shoulder roll ±π/2 (a T-pose), root at (0, 0, 1.03).
+
+## One waist joint
+
+roto has no torso orientation target: the torso follows the slot points and normals on `LINK_BASE` (57 slots) and
+`LINK_WAIST_YAW` (131 slots), which are rigid with each other except in yaw. A spine bend of the human forward or to
+the side therefore goes into the root (the whole trunk tilts) and the hips. The `hips` and `torso` segments both
+have the point cost 20; lower one of them in `retarget_slots.npz` (`point_costs`, by `part_ids`) to favour the
+other.
+
+## Height fit
+
+`tools/bind_robot.py` scales every source by the robot's height extent over the human's. The T800 Pro has long
+legs for its height: at that scale (1.736 m) its hip, torso and leg slots sit about 4 % of the height above their
+human targets, it stands with its knees bent 0.85 rad, and its feet do not leave the ground on the test clip.
+`tools/fit_robot_height.py` replaces `robot_height` by the least-squares height of the slots at rest, 1.807 m
+(ratio 1.041; against the same rig the fit gives 1.002 on the A3 and 0.984 on the G1). The extent stays in `robot_height_extent`.
+
+On the test clip of roto (`tests/data/soma_ref.npz`, a 25 cm step with each foot, lifted 6 cm, then a crouch), with
+the fitted height:
+
+| | extent 1.736 m | fit 1.807 m |
+|---|---|---|
+| status, QA flags | ok, none | ok, none |
+| hard-constraint violations | none | none |
+| ankle rise in a step | 2 of 58 mm | 18 of 62 mm |
+| `ground_slip_cms_p95` | 159 | 21 |
+| `contact_disagree_cms_p95` | 2.0 | 1.6 |
+
+The feet still rise less than on the shipped robots (A3 32 of 58 mm, G1 36 of 46 mm on the same clip). A larger
+`robot_height` lifts them further (36 mm at ratio 1.07) at the price of a scale above the rest-pose fit. The ankle
+pitch is at its limit of −0.68 rad in the crouch (17 % of the frames).
+
+Not tested: BONES-SEED clips, PARC clips, and motions with a side bend, which the single waist joint and the narrow
+ankle roll make the hard case.
+
+## Binding
+
+The shipped `soma_targets.npz` and the slots of `retarget_slots.npz` are the binding to `tests/data/soma_rig.npz`,
+the SOMA rig at the MHR mean identity, with seed 0: the repository has no BONES-SEED data. For BONES-SEED clips,
+bind to your own rig (`roto prepare`) and fit the height again:
+
+```
+T=assets/t800pro
+uv run --no-project --python 3.12 --with-requirements tools/bind_requirements.txt \
+    python tools/bind_robot.py $T <SOMA rig>
+uv run python tools/fit_robot_height.py $T <SOMA rig>
+```
+
+## Rebuild
+
+`<SDK checkout>` is a checkout of engineai_robotics_native_sdk at the commit above, `<PARC checkout>` one of
+[PARC](https://github.com/mshoe/PARC) at commit `846ed98`.
+
+```
+T=assets/t800pro
+uv run python tools/build_t800pro_model.py <SDK checkout>/assets/resource/robot/t800pro $T
+uv run python tools/write_urdf_limits.py $T/t800pro_retarget.xml $T/urdf/serial_t800pro.urdf
+uv run python tools/build_retarget_slots.py $T --model t800pro_retarget.xml \
+  --foot-bodies LINK_ANKLE_ROLL_L LINK_ANKLE_ROLL_R --center-body LINK_WAIST_YAW --bind-root 0 0 1.03 \
+  --bind-qpos J14_SHOULDER_ROLL_L=1.57079632679 J28_SHOULDER_ROLL_R=-1.57079632679
+uv run python tools/build_hand_hull.py $T LINK_WRIST_ROLL_L LINK_WRIST_ROLL_R
+uv run python tools/build_colliders.py $T/t800pro_retarget.xml
+uv run --no-project --python 3.12 --with-requirements tools/bind_requirements.txt \
+    python tools/bind_robot.py $T <PARC checkout>/data/assets/humanoid.xml
+uv run --no-project --python 3.12 --with-requirements tools/bind_requirements.txt \
+    python tools/bind_robot.py $T <SOMA rig>
+uv run python tools/fit_robot_height.py $T <SOMA rig>
+```
+
+`build_colliders.py` takes about an hour on two cores: the meshes are dense, and the head pitch link is tested
+against the torso and head hulls over its whole joint grid. The shipped files are builds under MuJoCo 4.0.1, the
+bindings under MuJoCo 3.3.7 with torch 2.4.1.
