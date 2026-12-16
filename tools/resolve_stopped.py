@@ -6,7 +6,7 @@
 ``roto run`` gives the SQP 30 iterations. A clip that uses them all before the stationarity test holds carries the
 QA flag ``stop``; jumps and other fast clips do so most often. Its trajectory holds every hard constraint (every
 iterate of the solver does), but the cost can still fall. This tool reads ``OUT/summary.jsonl``, takes the clips
-whose last record has the reason ``max_iter``, solves each again with ``SqpConfig(max_iter=N)`` (default 120), writes
+whose last record has the reason ``max_iter``, solves each again with ``SqpConfig(max_iter=N)`` (default 300), writes
 the npz over the old one and appends the new record to ``OUT/summary.jsonl``, as ``roto run`` does. The record and
 the ``info`` of the npz hold ``max_iter`` beside the fields of ``roto run``. The warm start is the same, so the
 first 30 iterations repeat those of ``roto run``.
@@ -55,7 +55,7 @@ def main() -> None:
     ap.add_argument("--bvh-root", type=Path, required=True)
     ap.add_argument("--robot", default="assets/t800pro")
     ap.add_argument("--soma-rig", type=Path, default=soma.RIG)
-    ap.add_argument("--max-iter", type=int, default=120)
+    ap.add_argument("--max-iter", type=int, default=300)
     ap.add_argument("--workers", type=int, default=4)
     args = ap.parse_args()
 
