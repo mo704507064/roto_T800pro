@@ -185,6 +185,13 @@ uv run roto run --stems stems.txt --bvh-root $B --out out_t800pro --workers 16 -
 uv run python tools/summarize_run.py out_t800pro --bvh-root $B --csv out_t800pro/summary.csv
 ```
 
+A clip that uses the 30 iterations of the SQP carries the QA flag `stop`: jumps do so most often. Its trajectory
+holds every hard constraint, and more iterations finish it:
+
+```
+uv run python tools/resolve_stopped.py out_t800pro --bvh-root $B --workers 16
+```
+
 `summarize_run.py` prints the status and QA flag counts, the joints at their velocity and position limits, the foot
 lift ratio against the source and the worst clips. `roto run` resumes: a second call solves only the clips without
 an output. Give it flat-ground clips only.
