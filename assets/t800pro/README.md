@@ -53,32 +53,44 @@ uv run roto parc CLIP.pkl OUT.npz --robot assets/t800pro
 
 roto has no torso orientation target: the torso follows the slot points and normals on `LINK_BASE` (57 slots) and
 `LINK_WAIST_YAW` (131 slots), which are rigid with each other except in yaw. A spine bend of the human forward or to
-the side therefore goes into the root (the whole trunk tilts) and the hips. The `hips` and `torso` segments both
-have the point cost 20; lower one of them in `retarget_slots.npz` (`point_costs`, by `part_ids`) to favour the
-other.
+the side therefore goes into the root (the whole trunk tilts) and the hips.
+
+The point costs of the segments are a weak lever here. On the two test clips, a `torso` cost of 2 in place of 20,
+all upper-body costs at a quarter, or foot costs times 3 and leg costs times 2 each change the leg slot error by
+under 0.1 cm and the pelvis tilt in a bend by under 1.5°. The scale of the source is the strong lever
+([Height fit](#height-fit)).
 
 ## Height fit
 
 `tools/bind_robot.py` scales every source by the robot's height extent over the human's. The T800 Pro has long
 legs for its height: at that scale (1.736 m) its hip, torso and leg slots sit about 4 % of the height above their
 human targets, it stands with its knees bent 0.85 rad, and its feet do not leave the ground on the test clip.
-`tools/fit_robot_height.py` replaces `robot_height` by the least-squares height of the slots at rest, 1.807 m
-(ratio 1.041; against the same rig the fit gives 1.002 on the A3 and 0.984 on the G1). The extent stays in `robot_height_extent`.
+`tools/fit_robot_height.py` replaces `robot_height` by a least-squares height of the slots at rest; the extent
+stays in `robot_height_extent`.
 
-On the test clip of roto (`tests/data/soma_ref.npz`, a 25 cm step with each foot, lifted 6 cm, then a crouch), with
-the fitted height:
+The shipped height is the fit to the legs and feet, `--parts lower`: 1.868 m, ratio 1.076. It favours the lower
+body: the feet lift and plant as the source does, and the head, torso and hip targets lie above their slots. The
+fit to every segment, `--parts all`, gives 1.807 m, ratio 1.041 (against the same rig the fits to every segment
+are 1.002 on the A3 and 0.984 on the G1).
 
-| | extent 1.736 m | fit 1.807 m |
-|---|---|---|
-| status, QA flags | ok, none | ok, none |
-| hard-constraint violations | none | none |
-| ankle rise in a step | 2 of 58 mm | 18 of 62 mm |
-| `ground_slip_cms_p95` | 159 | 21 |
-| `contact_disagree_cms_p95` | 2.0 | 1.6 |
+On the test clip of roto (`tests/data/soma_ref.npz`, a 25 cm step with each foot, lifted 6 cm, then a crouch):
 
-The feet still rise less than on the shipped robots (A3 32 of 58 mm, G1 36 of 46 mm on the same clip). A larger
-`robot_height` lifts them further (36 mm at ratio 1.07) at the price of a scale above the rest-pose fit. The ankle
-pitch is at its limit of −0.68 rad in the crouch (17 % of the frames).
+| | extent 1.736 m | all segments 1.807 m | legs and feet 1.868 m (shipped) |
+|---|---|---|---|
+| status, QA flags | ok, none | ok, none | ok, none |
+| hard-constraint violations | none | none | none |
+| knee bend standing, rad | 0.85 | 0.62 | 0.40 |
+| ankle rise in a step | 2 of 58 mm | 18 of 62 mm | 39 of 64 mm |
+| `ground_slip_cms_p95` | 159 | 21 | 1.8 |
+| `contact_disagree_cms_p95` | 2.0 | 1.6 | 1.2 |
+| leg and foot slot error, cm | | 4.72 | 4.34 |
+| torso slot error, cm | | 3.88 | 4.44 |
+| head slot error, cm | | 4.47 | 6.84 |
+
+The shipped robots lift 32 of 58 mm (A3) and 36 of 46 mm (G1) on the same clip. A ratio above 1.085 lifts the feet
+no further and raises the leg error again (4.60 cm at 1.10). The ankle pitch is at its limit of −0.68 rad in the
+crouch (17 % and 14 % of the frames, left and right). The scale also sets the size and timing of the motion: steps
+scale by the ratio and durations by its square root.
 
 ## Spine-bend check
 
@@ -91,16 +103,15 @@ with three waist joints:
 | hard-constraint violations | none | none | none |
 | slot error standing, cm at human scale | 4.21 | 3.87 | 4.03 |
 | slot error in the side bend, mean | 4.55 | 3.97 | 4.03 |
-| slot error in the forward bend, mean | 4.46 | 4.05 | 4.02 |
-| slot error in the twist, mean | 4.27 | 4.05 | 4.06 |
-| pelvis tilt in the side bend, max | 13.6° | 1.9° | 2.5° |
-| pelvis tilt in the forward bend, max | 23.6° | 4.1° | 5.9° |
+| slot error in the forward bend, mean | 4.38 | 4.05 | 4.02 |
+| slot error in the twist, mean | 4.25 | 4.05 | 4.06 |
+| pelvis tilt in the side bend, max | 13.1° | 1.9° | 2.5° |
+| pelvis tilt in the forward bend, max | 23.0° | 4.1° | 5.9° |
 | waist yaw used | −32° to 34° | −32° to 31° | −36° to 36° |
-| sole slip, cm/s | 0.25 | 0.07 | 0.00 |
+| sole slip, cm/s | 0.22 | 0.07 | 0.00 |
 
 The T800 Pro takes the twist in its waist joint and the two bends in the pelvis: the whole trunk tilts over the
-hips, the feet stay planted, and no joint reaches a limit (each ankle roll reaches 8° on the side where its range is 20°). The slot error
-grows by 0.3 cm in the bends, where it stays flat on the robots with a waist roll and pitch.
+hips, the feet stay planted, and no joint reaches a limit. The slot error grows by up to 0.3 cm in the bends, where it stays flat on the robots with a waist roll and pitch.
 
 ## Tests
 
@@ -121,7 +132,7 @@ bind to your own rig (`roto prepare`) and fit the height again:
 T=assets/t800pro
 uv run --no-project --python 3.12 --with-requirements tools/bind_requirements.txt \
     python tools/bind_robot.py $T <SOMA rig>
-uv run python tools/fit_robot_height.py $T <SOMA rig>
+uv run python tools/fit_robot_height.py $T <SOMA rig> --parts lower
 ```
 
 ## BONES-SEED workflow
@@ -137,7 +148,7 @@ uv sync --group prepare
 uv run roto prepare --bones-seed ~/bones_seed
 uv run --no-project --python 3.12 --with-requirements tools/bind_requirements.txt \
     python tools/bind_robot.py assets/t800pro ~/.cache/roto/soma_rig.npz
-uv run python tools/fit_robot_height.py assets/t800pro ~/.cache/roto/soma_rig.npz
+uv run python tools/fit_robot_height.py assets/t800pro ~/.cache/roto/soma_rig.npz --parts lower
 uv run pytest -n 4 tests/test_robots.py
 ```
 
@@ -181,7 +192,7 @@ uv run --no-project --python 3.12 --with-requirements tools/bind_requirements.tx
     python tools/bind_robot.py $T <PARC checkout>/data/assets/humanoid.xml
 uv run --no-project --python 3.12 --with-requirements tools/bind_requirements.txt \
     python tools/bind_robot.py $T <SOMA rig>
-uv run python tools/fit_robot_height.py $T <SOMA rig>
+uv run python tools/fit_robot_height.py $T <SOMA rig> --parts lower
 ```
 
 `build_colliders.py` takes about an hour on two cores: the meshes are dense, and the head pitch link is tested
