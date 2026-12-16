@@ -92,6 +92,18 @@ no further and raises the leg error again (4.60 cm at 1.10). The ankle pitch is 
 crouch (17 % and 14 % of the frames, left and right). The scale also sets the size and timing of the motion: steps
 scale by the ratio and durations by its square root.
 
+The fit depends on the human of the rig. Bound to the BONES-SEED rig (seed 0), the fit to the legs and feet is
+1.916 m, ratio 1.104; the numbers above are on the test rig. To choose the ratio on real clips, set it by hand and
+compare runs:
+
+```
+for r in 1.06 1.08 1.10 1.12; do
+  uv run python tools/fit_robot_height.py assets/t800pro ~/.cache/roto/soma_rig.npz --ratio $r
+  uv run roto run --stems stems.txt --bvh-root $B --out out_r$r --workers 16 --robot assets/t800pro --limit 50
+  uv run python tools/summarize_run.py out_r$r --bvh-root $B > out_r$r/summary.txt
+done
+```
+
 ## Spine-bend check
 
 `tools/check_waist_bend.py` solves a synthetic clip that needs no dataset: a standing human with planted feet bends

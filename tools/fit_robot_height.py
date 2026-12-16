@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Set the ``robot_height`` of a SOMA binding to the height of the human whose slots best match the robot's.
 
-    fit_robot_height.py ASSET_DIR RIG.npz [--parts all|lower|PART,...] [--dry-run]
+    fit_robot_height.py ASSET_DIR RIG.npz [--parts all|lower|PART,...] [--ratio R] [--dry-run]
 
 tools/bind_robot.py writes ``robot_height`` of ASSET_DIR/soma_targets.npz as the height extent of the robot at its
 bind pose, and the SOMA reader scales every source by ``smpl_scale`` = robot_height / human height. That scale puts
@@ -21,6 +21,8 @@ the legs and feet (the UpLeg, Leg and Foot segments), or a comma-separated list 
 the human to the robot's legs: the feet lift and plant as the source does, and the head, torso and hip targets of
 a long-legged robot then lie above their slots.
 
+``--ratio R`` skips the fit and sets the height to R times the extent, for a scan of the scale on real clips.
+
 It replaces ``robot_height`` (the extent stays in ``robot_height_extent``). The robot floor is the lowest floor
 sample of retarget_slots.npz at the bind pose. Run it after every SOMA call of tools/bind_robot.py, which writes the
 extent again.
@@ -36,6 +38,8 @@ DOC_HEIGHT = ("() float32, m. The height of the human whose slots best match the
               "slot k above the floor at the bind pose and h_k the height of its SOMA slot over the height of the "
               "SOMA T-pose template (tools/fit_robot_height.py); smpl_scale is this over the y-extent of the SOMA "
               "T-pose template")
+DOC_RATIO = ("() float32, m. {ratio} times robot_height_extent, set by hand (tools/fit_robot_height.py --ratio); "
+             "smpl_scale is this over the y-extent of the SOMA T-pose template")
 LOWER = ("UpLeg", "Leg", "Foot")   # the name endings of the leg and foot segments
 DOC_EXTENT = ("() float32, m. The y-extent of the robot point cloud of tools/bind_robot.py at the bind pose, the "
               "robot_height that tool wrote")
@@ -46,6 +50,7 @@ def main() -> None:
     ap.add_argument("asset_dir", type=Path)
     ap.add_argument("rig", type=Path)
     ap.add_argument("--parts", default="all", help="all, lower (legs and feet) or segment names, comma-separated")
+    ap.add_argument("--ratio", type=float, help="set the height to this ratio of the extent in place of the fit")
     ap.add_argument("--dry-run", action="store_true", help="print the fit and keep the file")
     args = ap.parse_args()
     slots = dict(np.load(args.asset_dir / "retarget_slots.npz"))
@@ -85,11 +90,16 @@ def main() -> None:
     print(f"{args.asset_dir}: extent {extent:.4f} m (slot height rms {rms(extent) * 100:.2f} cm), "
           f"fit {fit:.4f} m (rms {rms(fit) * 100:.2f} cm), ratio {fit / extent:.4f}, {int((w > 0).sum())} slots "
           f"of --parts {args.parts}")
+    if args.ratio is not None:
+        fit = args.ratio * extent
+        print(f"{args.asset_dir}: --ratio {args.ratio}: height {fit:.4f} m (rms {rms(fit) * 100:.2f} cm)")
     if args.dry_run:
         return
     soma["robot_height_extent"] = np.asarray(extent, dtype=np.float32)
     soma["robot_height"] = np.asarray(fit, dtype=np.float32)
-    soma["doc__robot_height"] = np.asarray(DOC_HEIGHT.format(parts=", ".join(sorted(parts))))
+    doc = DOC_RATIO.format(ratio=args.ratio) if args.ratio is not None else DOC_HEIGHT.format(
+        parts=", ".join(sorted(parts)))
+    soma["doc__robot_height"] = np.asarray(doc)
     soma["doc__robot_height_extent"] = np.asarray(DOC_EXTENT)
     np.savez_compressed(args.asset_dir / "soma_targets.npz", **soma)
 
