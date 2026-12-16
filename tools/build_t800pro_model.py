@@ -15,13 +15,16 @@ into ASSET_DIR:
     lie in the joint's MJCF range);
   - every other joint, body, inertial, visual geom and collision geom as upstream;
 - ``meshes/``: the OBJ files of the mesh assets, unmodified copies;
-- ``urdf/serial_t800pro.urdf``: the upstream URDF, unmodified (the source of tools/write_urdf_limits.py).
+- ``urdf/serial_t800pro.urdf``: the upstream URDF (the source of tools/write_urdf_limits.py), unmodified but for
+  the ``<limit velocity>`` of the joints in ASSET_DIR/limit_overrides.json (``{"velocity": {joint: rad/s}}``), where
+  that file exists: limits the robot's operator gives in place of upstream values.
 
 The model then has a free root joint and 29 hinges: legs 6 + 6, waist 1 (yaw), arms 7 + 7, head 2. The other tools
 of an asset build run after this one (assets/t800pro/README.md).
 """
 import argparse
 import json
+import re
 import shutil
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -48,6 +51,17 @@ def expand_includes(el: ET.Element, base: Path) -> None:
             parent.remove(child)
             for k, c in enumerate(list(sub)):
                 parent.insert(at + k, c)
+
+
+def override_velocity(urdf: str, joint: str, velocity: float) -> str:
+    """The URDF text with the ``<limit velocity>`` of ``joint`` set to ``velocity`` (rad/s), nothing else changed."""
+    block = re.search(rf'<joint name="{re.escape(joint)}".*?</joint>', urdf, flags=re.S)
+    if block is None:
+        raise SystemExit(f"limit_overrides.json: the URDF has no joint {joint}")
+    new, n = re.subn(r'(<limit\b[^>]*\bvelocity=")[^"]*(")', rf"\g<1>{velocity:g}\g<2>", block.group(0))
+    if n != 1:
+        raise SystemExit(f"limit_overrides.json: joint {joint} has no <limit velocity>")
+    return urdf[:block.start()] + new + urdf[block.end():]
 
 
 def fmt(v) -> str:
@@ -82,7 +96,11 @@ def main() -> None:
         shutil.copyfile(src, args.asset_dir / "meshes" / src.name)
         el.set("file", src.name)
     (args.asset_dir / "urdf").mkdir(exist_ok=True)
-    shutil.copyfile(args.upstream_dir / "urdf" / "serial_t800pro.urdf", args.asset_dir / "urdf" / "serial_t800pro.urdf")
+    urdf = (args.upstream_dir / "urdf" / "serial_t800pro.urdf").read_text()
+    overrides = args.asset_dir / "limit_overrides.json"
+    for joint, velocity in (json.loads(overrides.read_text())["velocity"] if overrides.is_file() else {}).items():
+        urdf = override_velocity(urdf, joint, velocity)
+    (args.asset_dir / "urdf" / "serial_t800pro.urdf").write_text(urdf)
 
     used = set()
     for parent in root.iter():

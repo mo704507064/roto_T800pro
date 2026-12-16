@@ -13,7 +13,8 @@ The EngineAI (众擎) T800 Pro with its fingers frozen in a closed fist. Its wai
 | `soma_targets.npz` | the SOMA binding, **bound to the public test rig** (see [Binding](#binding)) |
 | `parc_targets.npz` | the PARC binding: 256 slots on 26 bodies |
 | `fist_fingers.json` | the finger joint angles (rad) of the closed fist |
-| `urdf/serial_t800pro.urdf` | the upstream URDF, unmodified: the source of the joint ranges and velocity limits |
+| `urdf/serial_t800pro.urdf` | the upstream URDF with the velocity limits of `limit_overrides.json`: the source of the joint ranges and velocity limits |
+| `limit_overrides.json` | velocity limits (rad/s) that replace upstream values: the four wrist joints at 7 |
 | `licenses/BSD-3-Clause-EngineAI.txt` | the license of the robot description |
 
 The MJCF and meshes derive from
@@ -35,9 +36,11 @@ uv run roto parc CLIP.pkl OUT.npz --robot assets/t800pro
 - Root body `LINK_BASE` with a free joint, and 29 hinges: legs 6 + 6, waist 1 (yaw), arms 7 + 7, head 2. `qpos` has
   36 entries. Mass 85.23 kg.
 - Each hinge has the `<limit lower upper>` of the URDF as its `range`, and the `<limit velocity>` (rad/s) as the
-  `<custom>` numeric `velocity_limit/<joint>` (`tools/write_urdf_limits.py`). The URDF gives the four wrist joints
-  (`J18`, `J19`, `J32`, `J33`) 1 rad/s, against 23 to 35 rad/s for every other joint; roto enforces it as a hard
-  limit, so the wrists turn slowly. Edit those four numerics if the real limit is higher.
+  `<custom>` numeric `velocity_limit/<joint>` (`tools/write_urdf_limits.py`). roto enforces both as hard limits.
+- The four wrist joints (`J18`, `J19`, `J32`, `J33`) have 7 rad/s, the value the robot's operator gives; the
+  upstream URDF has 1 rad/s there, against 23 to 35 rad/s for every other joint. `limit_overrides.json` holds the
+  four values and `tools/build_t800pro_model.py` writes them into the shipped URDF, which otherwise equals the
+  upstream file.
 - Narrow ranges that clips reach: ankle pitch ±0.68 rad, ankle roll −0.35 to 0.17 rad, wrist pitch ±0.44 rad.
 - No finger joints (14 in the upstream model): each finger link is a rigid child of its parent, turned about its
   joint axis by its angle of `fist_fingers.json` (`tools/build_t800pro_model.py`). The fist is hand-set, not a pose
@@ -131,7 +134,7 @@ hips, the feet stay planted, and no joint reaches a limit. The slot error grows 
 hinge has its URDF range and velocity limit, one hull collider per body, and `roto one` on the test clip.
 
 Not tested: BONES-SEED clips and PARC clips (no data in the repository), so real motions with large steps, floor
-contact of the hands or knees, or fast wrist motion (the 1 rad/s limit) have not run on this robot. The PARC
+contact of the hands or knees, or fast wrist motion have not run on this robot. The PARC
 binding keeps the height-extent scale; the height fit applies to the SOMA binding only.
 
 ## Binding

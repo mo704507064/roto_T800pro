@@ -434,15 +434,15 @@
     <numeric name="velocity_limit/J15_SHOULDER_YAW_L" data="33.51" />
     <numeric name="velocity_limit/J16_ELBOW_PITCH_L" data="33.51" />
     <numeric name="velocity_limit/J17_ELBOW_YAW_L" data="35.2" />
-    <numeric name="velocity_limit/J18_WRIST_PITCH_L" data="1" />
-    <numeric name="velocity_limit/J19_WRIST_ROLL_L" data="1" />
+    <numeric name="velocity_limit/J18_WRIST_PITCH_L" data="7" />
+    <numeric name="velocity_limit/J19_WRIST_ROLL_L" data="7" />
     <numeric name="velocity_limit/J27_SHOULDER_PITCH_R" data="33.51" />
     <numeric name="velocity_limit/J28_SHOULDER_ROLL_R" data="33.51" />
     <numeric name="velocity_limit/J29_SHOULDER_YAW_R" data="33.51" />
     <numeric name="velocity_limit/J30_ELBOW_PITCH_R" data="33.51" />
     <numeric name="velocity_limit/J31_ELBOW_YAW_R" data="35.2" />
-    <numeric name="velocity_limit/J32_WRIST_PITCH_R" data="1" />
-    <numeric name="velocity_limit/J33_WRIST_ROLL_R" data="1" />
+    <numeric name="velocity_limit/J32_WRIST_PITCH_R" data="7" />
+    <numeric name="velocity_limit/J33_WRIST_ROLL_R" data="7" />
     <numeric name="velocity_limit/J41_HEAD_PITCH" data="35.2" />
     <numeric name="velocity_limit/J42_HEAD_YAW" data="35.2" />
   </custom>
