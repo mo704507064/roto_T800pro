@@ -202,7 +202,7 @@ The list is for reading, not a filter: a mimed prop matches like a real one ("lo
 "on the ground" matches standing clips, and the columns are not reliable alone (`scissor_kick_R`, an exercise lying
 on the back, carries the body position "standing"). The rules hold what a reading of the list for the main clips
 found: about 300 more excluded clips (hiding behind a wall with a hand on it, eating and playing cards on a chair,
-obstacle courses) and 720 more floor clips (`mohak_*` on all fours, kneeling gestures, lying). Clips with a tool
+obstacle courses) and 870 more floor clips (`mohak_*` on all fours, kneeling gestures such as `body_search`, lying). Clips with a tool
 or an object in the hands, at shelves, doors, tables or a wall they strike stay in the main list, as do the mimed
 `horse_riding_R` and `on_the_edge`, `legs_relax` and `jump_and_land_*`. A clip whose columns and descriptions say
 nothing of its support is beyond this check.
