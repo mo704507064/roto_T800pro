@@ -11,7 +11,7 @@ to read, since a mimed prop ("balances on a ledge") matches like a real one, and
 (a lying exercise can carry the body position "standing").
 
 --show NAME ... prints instead, for each of these motion names, the clips of the list, the values of the two
-columns with their clip counts, and every distinct description, most frequent first.
+columns with their clip counts, and the 20 most frequent distinct descriptions.
 """
 import argparse
 import csv
@@ -42,7 +42,7 @@ def show(args: argparse.Namespace, rows: dict[str, dict]) -> None:
         for col in ("content_props", "content_body_position", "content_type_of_movement"):
             print(f"  {col}: {dict(Counter(r.get(col, '') for r in clips).most_common())}")
         texts = Counter(r.get(c, "").strip() for r in clips for c in TEXT)
-        for text, n in texts.most_common():
+        for text, n in [t for t in texts.most_common() if t[0]][:20]:
             if text:
                 print(f"  {n:4d}  {text[:240]}")
 
