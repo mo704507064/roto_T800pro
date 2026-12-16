@@ -170,36 +170,42 @@ uv run pytest -n 4 tests/test_robots.py
 `pytest` then tests the new binding on the test rig, which shares the mesh topology; `check_waist_bend.py` runs on
 it too.
 
-2. The stem lists. `tools/select_stems.py` sorts every clip of the tree by its name with the rules of
-`bones_seed/exclude.txt` and `bones_seed/floor.txt`:
+2. The stem lists. `tools/select_stems.py` sorts every clip of the tree with the rules of `bones_seed/exclude.txt`
+and `bones_seed/floor.txt`. Most rules are regular expressions on the clip name; the lines `props: ...` and
+`position: ...` read the `content_props` and `content_body_position` columns of the metadata of the dataset, which
+tell apart clips of one name (5 of the 505 `dancing_routine_V001` clips start on a 50 cm box):
 
 ```
 B=~/bones_seed/soma_uniform/bvh
+M=~/bones_seed/metadata/seed_metadata_v004.csv
 (cd $B && for f in */*.bvh; do k=${f#*/}; echo "${f%%/*}__${k%.bvh}"; done) > all_stems.txt
-uv run python tools/select_stems.py all_stems.txt
+uv run python tools/select_stems.py all_stems.txt --metadata $M
 ```
 
 - `stems_excluded.txt`: the human stands on, sits on or leans on something roto does not model (boxes, stairs,
   ladders, chairs, tables, walls, crutches), 5 % of the clips. roto reads a BVH clip as flat ground, so the robot
   would float or sit in the air.
 - `stems_floor.txt`: flat ground, but more than the feet carry the body or the body turns over (sitting and
-  kneeling on the floor, crawling, lying, handstands, rolls, flips), 7 % of the clips. roto retargets them; they
+  kneeling on the floor, crawling, lying, handstands, rolls, flips), 8 % of the clips. roto retargets them; they
   are a set of their own for a robot with one waist joint and closed fists.
-- `stems_main.txt`: every other clip, 88 %. Each list holds the original clips before their mirrored copies.
+- `stems_main.txt`: every other clip, 87 %. Each list holds the original clips before their mirrored copies.
 
-The rules go by the name alone. The metadata of the dataset (`metadata/seed_metadata_v004.csv`) describes each
-clip in words, and `tools/audit_stems.py` lists the motions of a stem list whose description names a support, a
-prop or the floor:
+The metadata also describes each clip in words, and `tools/audit_stems.py` lists the motions of a stem list whose
+description or columns name a support, a prop or the floor; `--show NAME ...` prints every description of a motion:
 
 ```
-uv run python tools/audit_stems.py stems_main.txt ~/bones_seed/metadata/seed_metadata_v004.csv --out audit_main.txt
+uv run python tools/audit_stems.py stems_main.txt $M --out audit_main.txt
+uv run python tools/audit_stems.py stems_main.txt $M --show praying body_search
 ```
 
-The list is for reading, not a filter: a mimed prop matches like a real one, and the `content_body_position` column
-is not reliable alone (`scissor_kick_R`, an exercise lying on the back, carries "standing"; it is a floor clip by
-rule). By their descriptions `legs_relax` (shaking each leg loose), `horse_riding_R` (mimed), `on_the_edge`
-(mimed balance on a ledge) and `jump_and_land_*` (a jump on the spot) are standing clips on flat ground and stay
-in the main list.
+The list is for reading, not a filter: a mimed prop matches like a real one ("looks over a fence"), a word like
+"on the ground" matches standing clips, and the columns are not reliable alone (`scissor_kick_R`, an exercise lying
+on the back, carries the body position "standing"). The rules hold what a reading of the list for the main clips
+found: about 300 more excluded clips (hiding behind a wall with a hand on it, eating and playing cards on a chair,
+obstacle courses) and 720 more floor clips (`mohak_*` on all fours, kneeling gestures, lying). Clips with a tool
+or an object in the hands, at shelves, doors, tables or a wall they strike stay in the main list, as do the mimed
+`horse_riding_R` and `on_the_edge`, `legs_relax` and `jump_and_land_*`. A clip whose columns and descriptions say
+nothing of its support is beyond this check.
 
 3. The batch and its summary:
 

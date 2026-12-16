@@ -40,3 +40,20 @@ _obstacle_sit_
 # not on the ground
 ^swimming_
 ^flying_
+^h_b_w_
+^(salting|grinding_pepper)_table
+^(shuffle|playing)_cards
+^stick_gum_to_seat
+^lunch_break
+^victory_von_doom
+^mayahi
+^one_leg_idle
+^kick_back
+^monkey_jump
+^choreography1_
+props: chair
+props: 50cm box
+props: sunbed
+props: horizontal bar
+position: sitting on chair
+position: on a box

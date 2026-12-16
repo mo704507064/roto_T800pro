@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """List the motions of a stem list whose BONES-SEED metadata hints at a support, a prop or the floor.
 
-    audit_stems.py STEMS METADATA_CSV [--out FILE]
+    audit_stems.py STEMS METADATA_CSV [--out FILE] [--show NAME ...]
 
 STEMS is a list written by select_stems.py (usually stems_main.txt); METADATA_CSV is metadata/seed_metadata_*.csv
 of the dataset. The name rules of select_stems.py see only the file name; this tool reads the text descriptions
@@ -9,6 +9,9 @@ and the ``content_props`` and ``content_body_position`` columns of the same clip
 clips, the words that matched and one description, most clips first. It changes nothing: the list is for a person
 to read, since a mimed prop ("balances on a ledge") matches like a real one, and the columns are not reliable alone
 (a lying exercise can carry the body position "standing").
+
+--show NAME ... prints instead, for each of these motion names, the clips of the list, the values of the two
+columns with their clip counts, and every distinct description, most frequent first.
 """
 import argparse
 import csv
@@ -31,14 +34,31 @@ TEXT = [f"content_natural_desc_{i}" for i in range(1, 5)] + ["content_technical_
                                                              "content_short_description"]
 
 
+def show(args: argparse.Namespace, rows: dict[str, dict]) -> None:
+    keys = [ln.strip().split("__", 1)[1] for ln in args.stems.read_text().splitlines() if ln.strip()]
+    for name in args.show:
+        clips = [rows[k] for k in keys if motion(k) == name and k in rows]
+        print(f"===== {name}: {len(clips)} clips")
+        for col in ("content_props", "content_body_position", "content_type_of_movement"):
+            print(f"  {col}: {dict(Counter(r.get(col, '') for r in clips).most_common())}")
+        texts = Counter(r.get(c, "").strip() for r in clips for c in TEXT)
+        for text, n in texts.most_common():
+            if text:
+                print(f"  {n:4d}  {text[:240]}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("stems", type=Path)
     ap.add_argument("metadata", type=Path)
     ap.add_argument("--out", type=Path, help="write the list here instead of printing it")
+    ap.add_argument("--show", nargs="+", metavar="NAME", help="print every description of these motion names")
     args = ap.parse_args()
     with args.metadata.open(newline="", encoding="utf-8") as f:
         rows = {r["filename"]: r for r in csv.DictReader(f)}
+    if args.show:
+        show(args, rows)
+        return
     patterns = {k: re.compile(v, re.IGNORECASE) for k, v in WORDS.items()}
     found: dict[str, dict] = {}
     position, props, missing, total = Counter(), Counter(), 0, 0

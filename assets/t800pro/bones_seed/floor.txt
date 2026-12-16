@@ -39,3 +39,18 @@ plank
 ^inchworm
 ^ab_bicycle
 ^scissor_kick
+^mohak_
+^toe_touchers
+^fire_in_the_hole
+^spread_out_R
+^rest_R
+^dejection_R
+^desperate_prayer
+^extreme_repentance
+^grovel_for_mercy
+^count_it
+^my_lord_R
+^prayer_R
+position: on all fours
+position: lying
+position: kneeling

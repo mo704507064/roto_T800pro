@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Sort the stems of a BONES-SEED tree into the clips to retarget, the floor clips and the excluded clips.
 
-    select_stems.py STEMS [--rules DIR] [--out-dir DIR]
+    select_stems.py STEMS [--metadata CSV] [--rules DIR] [--out-dir DIR]
 
 STEMS lists one stem per line, ``<date>__<key>`` (the list of every ``<date>/<key>.bvh`` of the tree, mirrored
 copies included; assets/t800pro/README.md gives the command). DIR/exclude.txt and DIR/floor.txt (default
-assets/t800pro/bones_seed) hold one regular expression per line, searched in the key. A key that matches a line of
-exclude.txt is excluded; else one that matches a line of floor.txt is a floor clip; every other key is a main clip.
+assets/t800pro/bones_seed) hold one rule per line. A plain line is a regular expression searched in the key. A
+line ``props: REGEX`` or ``position: REGEX`` is searched, case ignored, in the ``content_props`` or
+``content_body_position`` column of the clip in CSV, metadata/seed_metadata_*.csv of the dataset (a mirrored clip
+takes the row of its original); these rules tell apart clips of one motion name, and without --metadata they are
+skipped. A clip that matches a rule of exclude.txt is excluded; else one that matches a rule of floor.txt is a
+floor clip; every other clip is a main clip.
 
 The tool writes, into the output directory (default: the current one), ``stems_main.txt``, ``stems_floor.txt`` and
 ``stems_excluded.txt``, each with the original clips before the mirrored ones (keys that end in ``_M``), so a run
@@ -14,14 +18,23 @@ that stops early holds the originals first. It prints the count of each set and,
 up to five of their motion names.
 """
 import argparse
+import csv
 import re
 from collections import Counter
 from pathlib import Path
 
+COLUMNS = {"props": "content_props", "position": "content_body_position"}
 
-def rules(path: Path) -> list[re.Pattern]:
-    lines = [ln.strip() for ln in path.read_text().splitlines()]
-    return [re.compile(ln) for ln in lines if ln and not ln.startswith("#")]
+
+def rules(path: Path) -> list[tuple[str, str, re.Pattern]]:
+    """(label, field, pattern) per rule; the field is "key" or a name of COLUMNS."""
+    out = []
+    for ln in (ln.strip() for ln in path.read_text().splitlines()):
+        if not ln or ln.startswith("#"):
+            continue
+        m = re.match(rf"({'|'.join(COLUMNS)}):\s*(.+)$", ln)
+        out.append((ln, m.group(1), re.compile(m.group(2), re.IGNORECASE)) if m else (ln, "key", re.compile(ln)))
+    return out
 
 
 def motion(key: str) -> str:
@@ -32,22 +45,39 @@ def motion(key: str) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("stems", type=Path)
+    ap.add_argument("--metadata", type=Path, help="metadata/seed_metadata_*.csv, for the props: and position: rules")
     ap.add_argument("--rules", type=Path, default=Path("assets/t800pro/bones_seed"))
     ap.add_argument("--out-dir", type=Path, default=Path("."))
     args = ap.parse_args()
     sets = {"excluded": rules(args.rules / "exclude.txt"), "floor": rules(args.rules / "floor.txt")}
+    rows: dict[str, dict] = {}
+    if args.metadata is not None:
+        with args.metadata.open(newline="", encoding="utf-8") as f:
+            rows = {r["filename"]: {c: r.get(col, "") for c, col in COLUMNS.items()} for r in csv.DictReader(f)}
+    else:
+        skipped = sum(field != "key" for rs in sets.values() for _, field, _ in rs)
+        sets = {name: [r for r in rs if r[1] == "key"] for name, rs in sets.items()}
+        print(f"no --metadata: {skipped} props: and position: rules skipped")
     out = {"main": [], "floor": [], "excluded": []}
     hits: dict[tuple[str, str], Counter] = {}
+    missing = 0
     for stem in filter(None, (ln.strip() for ln in args.stems.read_text().splitlines())):
         key = stem.split("__", 1)[1]
-        for name, patterns in sets.items():
-            rule = next((p.pattern for p in patterns if p.search(key)), None)
+        fields = {"key": key, "props": "", "position": ""}
+        if rows:
+            row = rows.get(key) or rows.get(key.removesuffix("_M"))
+            missing += row is None
+            fields.update(row or {})
+        for name, rs in sets.items():
+            rule = next((label for label, field, p in rs if p.search(fields[field])), None)
             if rule is not None:
                 out[name].append(stem)
                 hits.setdefault((name, rule), Counter())[motion(key)] += 1
                 break
         else:
             out["main"].append(stem)
+    if missing:
+        print(f"{missing} clips without a metadata row: sorted by their name alone")
     args.out_dir.mkdir(parents=True, exist_ok=True)
     for name, stems in out.items():
         stems.sort(key=lambda s: s.endswith("_M"))     # stable: originals first, then the mirrored copies
