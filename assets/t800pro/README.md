@@ -187,9 +187,19 @@ uv run python tools/select_stems.py all_stems.txt
   are a set of their own for a robot with one waist joint and closed fists.
 - `stems_main.txt`: every other clip, 88 %. Each list holds the original clips before their mirrored copies.
 
-The rules go by the name alone. Names that do not say what carries the body stay in the main list
-(`legs_relax`, `horse_riding_R`, `on_the_edge`, `scissor_kick_R`, `jump_and_land_*`): look at one clip of each
-before training on them.
+The rules go by the name alone. The metadata of the dataset (`metadata/seed_metadata_v004.csv`) describes each
+clip in words, and `tools/audit_stems.py` lists the motions of a stem list whose description names a support, a
+prop or the floor:
+
+```
+uv run python tools/audit_stems.py stems_main.txt ~/bones_seed/metadata/seed_metadata_v004.csv --out audit_main.txt
+```
+
+The list is for reading, not a filter: a mimed prop matches like a real one, and the `content_body_position` column
+is not reliable alone (`scissor_kick_R`, an exercise lying on the back, carries "standing"; it is a floor clip by
+rule). By their descriptions `legs_relax` (shaking each leg loose), `horse_riding_R` (mimed), `on_the_edge`
+(mimed balance on a ledge) and `jump_and_land_*` (a jump on the spot) are standing clips on flat ground and stay
+in the main list.
 
 3. The batch and its summary:
 

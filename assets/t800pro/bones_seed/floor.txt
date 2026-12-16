@@ -38,3 +38,4 @@ plank
 ^burpee
 ^inchworm
 ^ab_bicycle
+^scissor_kick
