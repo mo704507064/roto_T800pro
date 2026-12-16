@@ -1,0 +1,40 @@
+# BONES-SEED clips on flat ground in which more than the feet carry the body, or the body turns over: sitting and
+# kneeling on the floor, crawling, lying, falling, handstands, rolls and flips. roto retargets them (it models the
+# ground under every body), but they are a set of their own for a robot with one waist joint and closed fists.
+# One regular expression per line, searched in the clip key. Lines that start with "#" are comments.
+
+# sitting and kneeling on the floor
+^sitting_legs_
+^sit_(cross|croos)_legged
+^sit_on_heels
+kneeling
+^meditate
+^dozing_cross_legged
+^nailing_floor
+^wash_floor
+
+# crawling and all fours
+crawl
+on_all_fours
+
+# lying, fainting, falling
+lying
+^faint
+^postmortem
+^toxic_gas
+^fetal_position
+^balled_up
+^run_fall
+^fall_spin
+^burning_
+
+# on the hands, rolls, flips
+handstand
+cartwheel
+(^|_)flip_
+(safety|side|shoulder)_roll
+^push_up
+plank
+^burpee
+^inchworm
+^ab_bicycle

@@ -1,0 +1,42 @@
+# BONES-SEED clips roto cannot retarget for the T800 Pro: one regular expression per line, searched in the clip key
+# (the stem after "<date>__"). The human stands on, sits on or leans on something that roto does not model, so the
+# robot would float, sit in the air or lean on nothing. Lines that start with "#" are comments.
+
+# steps, boxes, stairs and ladders ("box_step" and "upstairs_downstairs" are dance steps on the floor, and
+# "shadow_boxing" is boxing)
+box(?!_step|ing)
+^ROM_Box
+^stairs?_
+ladder
+(^|_)jump_(on|off)_(front_)?([0-9]|box)
+jump_over_obstacle
+vault_over
+walking_on_edge
+^fall_from_
+
+# a wall or an obstacle carries the body
+wall_leaning
+leaning_idle
+(off|from)_wall
+push_obstacle
+
+# chairs, benches and tables carry the body (sitting on the floor is in floor.txt)
+chair
+having_a_sit
+sitting_bench
+^sitting_(idle|crossed_arms_idle|sideways)
+_sitting(_|$)
+(^|_)sit_down
+(^|_)jump_and_sit
+_obstacle_sit_
+^walk_sit_
+^(eating|drinking)_table
+(^|_)table_idle
+^crossed_legs_R
+
+# crutches carry the body
+^crutch
+
+# not on the ground
+^swimming_
+^flying_

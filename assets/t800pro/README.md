@@ -170,18 +170,31 @@ uv run pytest -n 4 tests/test_robots.py
 `pytest` then tests the new binding on the test rig, which shares the mesh topology; `check_waist_bend.py` runs on
 it too.
 
-2. A stem list. Every clip of the tree, without the mirrored copies (names that end in `_M`), then a sample:
+2. The stem lists. `tools/select_stems.py` sorts every clip of the tree by its name with the rules of
+`bones_seed/exclude.txt` and `bones_seed/floor.txt`:
 
 ```
 B=~/bones_seed/soma_uniform/bvh
-(cd $B && for f in */*.bvh; do k=${f#*/}; echo "${f%%/*}__${k%.bvh}"; done) | grep -v '_M$' > all_stems.txt
-grep -i -E 'walk|run|jump|kick|punch|dance|squat|turn' all_stems.txt | shuf -n 300 --random-source=<(yes) > stems.txt
+(cd $B && for f in */*.bvh; do k=${f#*/}; echo "${f%%/*}__${k%.bvh}"; done) > all_stems.txt
+uv run python tools/select_stems.py all_stems.txt
 ```
+
+- `stems_excluded.txt`: the human stands on, sits on or leans on something roto does not model (boxes, stairs,
+  ladders, chairs, tables, walls, crutches), 5 % of the clips. roto reads a BVH clip as flat ground, so the robot
+  would float or sit in the air.
+- `stems_floor.txt`: flat ground, but more than the feet carry the body or the body turns over (sitting and
+  kneeling on the floor, crawling, lying, handstands, rolls, flips), 7 % of the clips. roto retargets them; they
+  are a set of their own for a robot with one waist joint and closed fists.
+- `stems_main.txt`: every other clip, 88 %. Each list holds the original clips before their mirrored copies.
+
+The rules go by the name alone. Names that do not say what carries the body stay in the main list
+(`legs_relax`, `horse_riding_R`, `on_the_edge`, `scissor_kick_R`, `jump_and_land_*`): look at one clip of each
+before training on them.
 
 3. The batch and its summary:
 
 ```
-uv run roto run --stems stems.txt --bvh-root $B --out out_t800pro --workers 16 --robot assets/t800pro
+uv run roto run --stems stems_main.txt --bvh-root $B --out out_t800pro --workers 120 --robot assets/t800pro
 uv run python tools/summarize_run.py out_t800pro --bvh-root $B --csv out_t800pro/summary.csv
 ```
 
@@ -189,7 +202,7 @@ A clip that uses the 30 iterations of the SQP carries the QA flag `stop`: jumps 
 holds every hard constraint, and more iterations finish it:
 
 ```
-uv run python tools/resolve_stopped.py out_t800pro --bvh-root $B --workers 16
+uv run python tools/resolve_stopped.py out_t800pro --bvh-root $B --workers 120
 ```
 
 `summarize_run.py` prints the status and QA flag counts, the joints at their velocity and position limits, the foot

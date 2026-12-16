@@ -2,7 +2,8 @@
 """Summarize a ``roto run`` output directory: which clips solved, which QA flags they carry, which joints hit their
 velocity or position limits, and how far the feet lift against the source.
 
-    summarize_run.py OUT [--robot ROBOT] [--bvh-root BVH_ROOT] [--soma-rig RIG] [--csv FILE] [--worst N]
+    summarize_run.py OUT [--robot ROBOT] [--bvh-root BVH_ROOT] [--lift-sample N] [--soma-rig RIG] [--csv FILE]
+                     [--worst N]
 
 OUT is the directory of ``roto run`` (``OUT/summary.jsonl`` and ``OUT/<date>/<key>.npz``); the last summary line of a
 stem is its state. The tool prints
@@ -16,8 +17,8 @@ stem is its state. The tool prints
 - with ``--bvh-root`` (the tree of ``roto run --bvh-root``), the foot lift ratio of every clip: the height range of
   each robot foot body over the height range of its source ankle joint at the robot's scale, the mean of the two feet
   (a foot whose source range is under 3 cm does not count). 1 is a robot foot that rises as far as the human's. The
-  range is over the whole clip, so a heel that lifts in a crouch counts like a step. This reads every source clip
-  again;
+  range is over the whole clip, so a heel that lifts in a crouch counts like a step. This reads source clips again,
+  so it takes at most ``--lift-sample N`` clips (default 300), evenly spaced in the sorted stems; 0 takes all;
 - the ``--worst N`` clips (default 10) by the number of flags, then by ground slip.
 
 ``--csv FILE`` writes one row per clip. ROBOT defaults to assets/t800pro. Run it from the checkout.
@@ -80,6 +81,7 @@ def main() -> None:
     ap.add_argument("out", type=Path)
     ap.add_argument("--robot", default="assets/t800pro")
     ap.add_argument("--bvh-root", type=Path, help="compute the foot lift ratio from the source clips of this tree")
+    ap.add_argument("--lift-sample", type=int, default=300, help="clips of the foot lift ratio; 0: every clip")
     ap.add_argument("--soma-rig", type=Path, default=soma.RIG)
     ap.add_argument("--csv", type=Path, help="write one row per clip")
     ap.add_argument("--worst", type=int, default=10)
@@ -111,7 +113,8 @@ def main() -> None:
     lo, hi = model.jnt_range[joints].T
     feet = [model.body(str(n)).id for n in robot.slots["foot_body_names"]]
     at_frames, frames, at_clips, rows = np.zeros(len(joints)), 0, np.zeros(len(joints), dtype=int), []
-    for stem, rec in sorted(solved.items()):
+    step = 1 if args.lift_sample <= 0 else max(1, -(-len(solved) // args.lift_sample))
+    for i, (stem, rec) in enumerate(sorted(solved.items())):
         date, key = stem.split("__", 1)
         npz = args.out / date / f"{key}.npz"
         row = {"stem": stem, "frames": rec["frames"], "reason": rec["reason"], "flags": " ".join(rec["qa"]["flags"]),
@@ -125,7 +128,7 @@ def main() -> None:
             hit = at.mean(axis=0) > LIMIT_CLIP_FRAC
             at_clips += hit
             row["at_limit"] = " ".join(model.joint(int(j)).name for j in joints[hit])
-            if args.bvh_root is not None:
+            if args.bvh_root is not None and i % step == 0:
                 bvh = args.bvh_root / date / f"{key}.bvh"
                 if bvh.is_file():
                     heel = soma.load_clip(bvh, robot, args.soma_rig).source.heel
