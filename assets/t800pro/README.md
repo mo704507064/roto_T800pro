@@ -274,6 +274,10 @@ clips with a knee on the ground for a second or more, takes that differ from the
 0.4 s or more at a median of 2.8 cm, most of all with raised arms (266 of the 330 `reaching_up_R` clips).
 `tools/ground_clips.py out_t800pro out_t800pro_grounded stems_train.txt` writes the clips again with the root
 lowered by a smooth floor offset, and `train_stems.py --contact contact.csv` drops the clips with a knee down.
+On the 122,722 clips of the list the offset is over 20 mm somewhere in 4,090 clips and over 50 mm in 525 (largest
+99.7 mm), no point lies under the ground after it, and `contact_check.py` on the lowered clips finds 29 that float
+0.4 s or more (8 of them kneeling takes of `lamenting`) and 30 that stand over 10 mm up, against 4,099 and 1,285
+before.
 
 `tools/side_balance.py out_t800pro stems_train.txt` compares the left and the right joints over clips and their
 mirrored copies, where the source is mirror symmetric.
