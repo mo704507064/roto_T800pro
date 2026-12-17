@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 """Write the stems of a stem list that a ``roto run`` solved without the QA flags to leave out.
 
-    train_stems.py STEMS OUT [--drop FLAG ...] [--contact CSV] [--max-other S] [--max-high S] > stems_train.txt
+    train_stems.py STEMS OUT [--drop FLAG ...] [--contact CSV] [--max-other S] [--max-high S]
+                   [--support CSV] [--max-run S] > stems_train.txt
 
 STEMS is a list of select_stems.py (stems_main.txt of the current rules) and OUT the directory of ``roto run`` with
 the ``summary.csv`` of ``summarize_run.py OUT --csv OUT/summary.csv``. A stem is kept when the table holds it and
 its clip carries none of the flags of --drop (default ``stop``: the solve ended before its stationarity test held).
 With --contact, the table of contact_check.py, a stem is also dropped when its clip rests on the ground with a body
 that is no foot for --max-other seconds or longer (default 1.0) or stands 10 cm or more in the air for --max-high
-seconds or longer (default 0.4). The order of STEMS stays. The counts go to stderr.
+seconds or longer (default 0.4). With --support, the table of support_check.py, a stem is also dropped when the
+zero-moment point of its clip stays outside the feet for --max-run seconds or longer (default 1.0): a pose held where
+the feet cannot hold it; the steps of a fast gait leave the feet for a fraction of that. The order of STEMS stays.
+The counts go to stderr.
 """
 import argparse
 import csv
@@ -25,7 +29,13 @@ def main() -> None:
     ap.add_argument("--contact", type=Path, help="the table of contact_check.py --csv")
     ap.add_argument("--max-other", type=float, default=1.0)
     ap.add_argument("--max-high", type=float, default=0.4)
+    ap.add_argument("--support", type=Path, help="the table of support_check.py --csv")
+    ap.add_argument("--max-run", type=float, default=1.0)
     args = ap.parse_args()
+    support = {}
+    if args.support is not None:
+        with args.support.open(newline="") as f:
+            support = {r["stem"]: float(r["run_s"]) for r in csv.DictReader(f)}
     contact = {}
     if args.contact is not None:
         with args.contact.open(newline="") as f:
@@ -43,6 +53,8 @@ def main() -> None:
             why[f"a body that is no foot on the ground for {args.max_other} s"] += 1
         elif contact.get(stem, (0.0, 0.0))[1] >= args.max_high:
             why[f"stands in the air for {args.max_high} s"] += 1
+        elif support.get(stem, 0.0) >= args.max_run:
+            why[f"zero-moment point outside the feet for {args.max_run} s"] += 1
         else:
             why["kept"] += 1
             print(stem)

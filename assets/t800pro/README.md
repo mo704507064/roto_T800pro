@@ -278,6 +278,10 @@ On the 122,722 clips of the list the offset is over 20 mm somewhere in 4,090 cli
 99.7 mm), no point lies under the ground after it, and `contact_check.py` on the lowered clips finds 29 that float
 0.4 s or more (8 of them kneeling takes of `lamenting`) and 30 that stand over 10 mm up, against 4,099 and 1,285
 before.
+On the lowered clips `support_check.py` still finds 2,113 clips, 1.7 %, whose zero-moment point stays 10 cm or more
+outside the feet for a second or longer, most of all poses held with an arm raised high (watering high plants,
+high shelves, stretching); `train_stems.py --support support.csv` drops them. Fast gaits and dances leave the feet
+in up to half of their frames, for 0.1 to 0.3 s at a time, and stay.
 
 `tools/side_balance.py out_t800pro stems_train.txt` compares the left and the right joints over clips and their
 mirrored copies, where the source is mirror symmetric.
