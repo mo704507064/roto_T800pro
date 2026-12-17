@@ -3,7 +3,7 @@
 
     MUJOCO_GL=egl uv run --with pyopengl --with imageio-ffmpeg python tools/render_clip.py OUT STEM ... \\
         --bvh-root BVH_ROOT [--stems FILE] [--video-dir DIR] [--robot ROBOT] [--soma-rig RIG] [--size WxH]
-        [--azimuth DEG] [--elevation DEG] [--distance M] [--offset M] [--slow N] [--tile PX] [--crf N]
+        [--azimuth DEG] [--elevation DEG] [--distance M] [--look-z M] [--offset M] [--slow N] [--tile PX] [--crf N]
         [--workers N] [--redo]
 
 OUT is the directory of ``roto run``; a STEM is ``<date>__<key>`` and --stems FILE lists more of them, one per line.
@@ -15,7 +15,8 @@ shows the robot's visual meshes at ``qpos`` of OUT/<date>/<key>.npz on a checker
 --offset metres (default 1.1) to its right on the screen, what the solver tracked: the slot points of the source at
 the robot's scale (blue) and the source toe and ankle joints (orange), from the clip of BVH_ROOT. --offset 0 draws
 the points on the robot. Without --bvh-root the robot stands alone. The camera keeps its direction and follows the
-root, smoothed over one second.
+root, smoothed over one second, at the height --look-z (default 0.9 m; 0.1 with --distance 1.6 and --elevation -3
+is a close view of the feet on the ground).
 
 The roto environment holds MuJoCo without an OpenGL binding: ``--with pyopengl`` adds it, and MUJOCO_GL=egl renders
 without a display. The encoder is the ``ffmpeg`` on the PATH or the one of imageio-ffmpeg. Run it from the checkout.
@@ -86,6 +87,7 @@ def main() -> None:
     ap.add_argument("--azimuth", type=float, default=135.0)
     ap.add_argument("--elevation", type=float, default=-12.0)
     ap.add_argument("--distance", type=float, default=3.6)
+    ap.add_argument("--look-z", type=float, default=0.9, help="m, the height the camera looks at")
     ap.add_argument("--offset", type=float, default=1.1, help="m, the source to the right of the robot; 0: on it")
     ap.add_argument("--slow", type=float, default=1.0, help="play this many times slower")
     ap.add_argument("--tile", type=int, default=640, help="pixels, the width of a frame on the sheet")
@@ -162,7 +164,7 @@ def main() -> None:
             data.qpos[:] = q[t]
             mujoco.mj_kinematics(model, data)
             mujoco.mj_camlight(model, data)
-            cam.lookat[:] = [*(centre[t] + 0.5 * shift[:2]), 0.9]
+            cam.lookat[:] = [*(centre[t] + 0.5 * shift[:2]), args.look_z]
             renderer.update_scene(data, cam, opt)
             if src is not None and t < len(src.targets):
                 add_spheres(renderer.scene, src.targets[t] + shift, 0.012, BLUE)
