@@ -268,6 +268,13 @@ a body that stands in the air (no foot down and no fall: a human on a box or ste
 a body that rests on the ground with a knee, a hand or the pelvis. It counts clips, so one take that differs from
 the others of its motion shows, which the page of one clip per motion cannot.
 
+On the main list the check finds no body on an unrecorded box (3 clips stand 10 cm up for 0.4 s, in spins), 77
+clips with a knee on the ground for a second or more, takes that differ from the rest of their motion, and a hover:
+99 % of the clips stand within 10 mm of the ground (median 1 mm), but 4,099 clips, 3.3 %, hold no foot down for
+0.4 s or more at a median of 2.8 cm, most of all with raised arms (266 of the 330 `reaching_up_R` clips).
+`tools/ground_clips.py out_t800pro out_t800pro_grounded stems_train.txt` writes the clips again with the root
+lowered by a smooth floor offset, and `train_stems.py --contact contact.csv` drops the clips with a knee down.
+
 `tools/side_balance.py out_t800pro stems_train.txt` compares the left and the right joints over clips and their
 mirrored copies, where the source is mirror symmetric.
 
