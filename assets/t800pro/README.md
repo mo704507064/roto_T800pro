@@ -226,6 +226,14 @@ out_t800pro > stems_train.txt` keeps the stems of the list that the run solved w
 lift ratio against the source and the worst clips. `roto run` resumes: a second call solves only the clips without
 an output. Give it flat-ground clips only.
 
+4. A look at the result. `tools/render_clip.py` renders clips as videos, the robot beside the source points it
+tracked, with a sheet of 12 frames per clip:
+
+```
+MUJOCO_GL=egl uv run --with pyopengl --with imageio-ffmpeg python tools/render_clip.py out_t800pro \
+    --stems stems_look.txt --bvh-root $B
+```
+
 ## Rebuild
 
 `<SDK checkout>` is a checkout of engineai_robotics_native_sdk at the commit above, `<PARC checkout>` one of
