@@ -10,7 +10,7 @@ The EngineAI (众擎) T800 Pro with its fingers frozen in a closed fist. Its wai
 | `t800pro_retarget.xml` | the MJCF the solver loads, with a free root joint |
 | `meshes/` | the 44 OBJ meshes of the MJCF, unmodified upstream files |
 | `retarget_slots.npz` | the robot side: 426 slots, the bind pose, 5122 floor samples, the foot and centre bodies |
-| `soma_targets.npz` | the SOMA binding, **bound to the public test rig** (see [Binding](#binding)) |
+| `soma_targets.npz` | the SOMA binding to the BONES-SEED rig, seed 4, source scale 1.095 (see [Binding](#binding)) |
 | `parc_targets.npz` | the PARC binding: 256 slots on 26 bodies |
 | `fist_fingers.json` | the finger joint angles (rad) of the closed fist |
 | `urdf/serial_t800pro.urdf` | the upstream URDF with the velocity limits of `limit_overrides.json`: the source of the joint ranges and velocity limits |
@@ -71,14 +71,15 @@ human targets, it stands with its knees bent 0.85 rad, and its feet do not leave
 `tools/fit_robot_height.py` replaces `robot_height` by a least-squares height of the slots at rest; the extent
 stays in `robot_height_extent`.
 
-The shipped height is the fit to the legs and feet, `--parts lower`: 1.868 m, ratio 1.076. It favours the lower
-body: the feet lift and plant as the source does, and the head, torso and hip targets lie above their slots. The
-fit to every segment, `--parts all`, gives 1.807 m, ratio 1.041 (against the same rig the fits to every segment
-are 1.002 on the A3 and 0.984 on the G1).
+The fit to the legs and feet, `--parts lower`, favours the lower body: the feet lift and plant as the source does,
+and the head, torso and hip targets lie above their slots. The numbers of this table are from a binding to the test
+rig `tests/data/soma_rig.npz` (seed 0), where that fit is 1.868 m, ratio 1.076, and the fit to every segment,
+`--parts all`, 1.807 m, ratio 1.041 (against the same rig the fits to every segment are 1.002 on the A3 and 0.984
+on the G1).
 
 On the test clip of roto (`tests/data/soma_ref.npz`, a 25 cm step with each foot, lifted 6 cm, then a crouch):
 
-| | extent 1.736 m | all segments 1.807 m | legs and feet 1.868 m (shipped) |
+| | extent 1.736 m | all segments 1.807 m | legs and feet 1.868 m |
 |---|---|---|---|
 | status, QA flags | ok, none | ok, none | ok, none |
 | hard-constraint violations | none | none | none |
@@ -95,9 +96,17 @@ no further and raises the leg error again (4.60 cm at 1.10). The ankle pitch is 
 crouch (17 % and 14 % of the frames, left and right). The scale also sets the size and timing of the motion: steps
 scale by the ratio and durations by its square root.
 
-The fit depends on the human of the rig. Bound to the BONES-SEED rig (seed 0), the fit to the legs and feet is
-1.916 m, ratio 1.104; the numbers above are on the test rig. To choose the ratio on real clips, set it by hand and
-compare runs:
+The fit depends on the human of the rig and on the seed of the binding. Bound to the BONES-SEED rig, the fit to the
+legs and feet has a ratio of 1.103 to 1.107 over the seeds 0 to 4. The shipped ratio, 1.095 (1.9015 m), is set by
+hand from runs of 50 BONES-SEED clips (seed 0), all solved without a hard-constraint violation at every ratio:
+
+| ratio | 1.06 | 1.08 | 1.09 | 1.095 | 1.10 | 1.12 |
+|---|---|---|---|---|---|---|
+| `hover_mm_med`, median over the clips | 1.6 | 2.3 | 3.3 | 4.5 | 7.1 | 21.4 |
+| `ground_slip_cms_p95`, 95th percentile over the clips | 487 | 418 | 177 | 111 | 73 | 48 |
+
+A larger scale lifts the feet clear in the swing and leaves the standing foot higher above the ground; the foot lift
+ratio against the source is 0.86 to 0.92 over these ratios. To choose a ratio, set it by hand and compare runs:
 
 ```
 for r in 1.06 1.08 1.10 1.12; do
@@ -116,39 +125,47 @@ with three waist joints:
 | | T800 Pro | A3 | G1 |
 |---|---|---|---|
 | hard-constraint violations | none | none | none |
-| slot error standing, cm at human scale | 4.21 | 3.87 | 4.03 |
-| slot error in the side bend, mean | 4.55 | 3.97 | 4.03 |
-| slot error in the forward bend, mean | 4.38 | 4.05 | 4.02 |
-| slot error in the twist, mean | 4.25 | 4.05 | 4.06 |
-| pelvis tilt in the side bend, max | 13.1° | 1.9° | 2.5° |
-| pelvis tilt in the forward bend, max | 23.0° | 4.1° | 5.9° |
-| waist yaw used | −32° to 34° | −32° to 31° | −36° to 36° |
-| sole slip, cm/s | 0.22 | 0.07 | 0.00 |
+| slot error standing, cm at human scale | 4.97 | 3.87 | 4.03 |
+| slot error in the side bend, mean | 5.25 | 3.97 | 4.03 |
+| slot error in the forward bend, mean | 5.06 | 4.05 | 4.02 |
+| slot error in the twist, mean | 5.00 | 4.05 | 4.06 |
+| pelvis tilt in the side bend, max | 12.3° | 1.9° | 2.5° |
+| pelvis tilt in the forward bend, max | 24.1° | 4.1° | 5.9° |
+| waist yaw used | −33° to 34° | −32° to 31° | −36° to 36° |
+| sole slip, cm/s | 0.15 | 0.07 | 0.00 |
 
 The T800 Pro takes the twist in its waist joint and the two bends in the pelvis: the whole trunk tilts over the
-hips, the feet stay planted, and no joint reaches a limit. The slot error grows by up to 0.3 cm in the bends, where it stays flat on the robots with a waist roll and pitch.
+hips, the feet stay planted, and no joint reaches a limit. The slot error grows by up to 0.3 cm in the bends, where
+it stays flat on the robots with a waist roll and pitch. Its standing error is the larger for the source scale of
+1.095, which fits the legs and leaves the upper body below its targets.
 
 ## Tests
 
 `uv run pytest` runs the test suite of roto on every asset directory, this one included: the assets agree, every
 hinge has its URDF range and velocity limit, one hull collider per body, and `roto one` on the test clip.
 
-Not tested: BONES-SEED clips and PARC clips (no data in the repository), so real motions with large steps, floor
-contact of the hands or knees, or fast wrist motion have not run on this robot. The PARC
+The suite holds no BONES-SEED clip; [BONES-SEED result](#bones-seed-result) is the run on the dataset. Not tested:
+PARC clips (no data in the repository), and the floor clips of BONES-SEED (hands or knees on the ground). The PARC
 binding keeps the height-extent scale; the height fit applies to the SOMA binding only.
 
 ## Binding
 
-The shipped `soma_targets.npz` and the slots of `retarget_slots.npz` are the binding to `tests/data/soma_rig.npz`,
-the SOMA rig at the MHR mean identity, with seed 0: the repository has no BONES-SEED data. For BONES-SEED clips,
-bind to your own rig (`roto prepare`) and fit the height again:
+The shipped `soma_targets.npz` and the slots of `retarget_slots.npz` are the binding to the SOMA rig of BONES-SEED
+(`~/.cache/roto/soma_rig.npz` of `roto prepare`) with seed 4 and the source scale 1.095:
 
 ```
 T=assets/t800pro
 uv run --no-project --python 3.12 --with-requirements tools/bind_requirements.txt \
-    python tools/bind_robot.py $T <SOMA rig>
-uv run python tools/fit_robot_height.py $T <SOMA rig> --parts lower
+    python tools/bind_robot.py $T ~/.cache/roto/soma_rig.npz --seed 4
+uv run python tools/fit_robot_height.py $T ~/.cache/roto/soma_rig.npz --ratio 1.095
 ```
+
+The correspondence network that places the slots is trained from a random start, and its result is not mirror
+symmetric, so the seed matters. Of the seeds 0 to 4, each run on the same 100 clips (50 and their mirrored copies)
+at this scale, seed 3 put the right wrist pitch at its limit in 33 % of the frames and raised 30 `source_floor`
+flags; seed 4 had the most even wrists (0.6 % and 0.7 % of the frames, right and left) and the lowest ground slip.
+The test rig `tests/data/soma_rig.npz` shares the mesh topology, so the tests and `check_waist_bend.py` run on this
+binding too.
 
 ## BONES-SEED workflow
 
@@ -156,19 +173,13 @@ From the checkout, with the BONES-SEED download in `~/bones_seed` (`soma_shapes/
 `soma_uniform/bvh/`). In a shell that has sourced ROS, run `unset PYTHONPATH` first: the ROS Python packages on
 it break `pytest` and can shadow packages of the environments.
 
-1. The rig and the binding, once (the binding trains for 500 epochs on the CPU):
+1. The rig, once. The shipped binding is to this rig; [Binding](#binding) has the commands for another seed or
+scale (the binding trains for 500 epochs on the CPU):
 
 ```
 uv sync --group prepare
 uv run roto prepare --bones-seed ~/bones_seed
-uv run --no-project --python 3.12 --with-requirements tools/bind_requirements.txt \
-    python tools/bind_robot.py assets/t800pro ~/.cache/roto/soma_rig.npz
-uv run python tools/fit_robot_height.py assets/t800pro ~/.cache/roto/soma_rig.npz --parts lower
-uv run pytest -n 4 tests/test_robots.py
 ```
-
-`pytest` then tests the new binding on the test rig, which shares the mesh topology; `check_waist_bend.py` runs on
-it too.
 
 2. The stem lists. `tools/select_stems.py` sorts every clip of the tree with the rules of `bones_seed/exclude.txt`
 and `bones_seed/floor.txt`. Most rules are regular expressions on the clip name; the lines `props: ...` and
@@ -234,6 +245,33 @@ MUJOCO_GL=egl uv run --with pyopengl --with imageio-ffmpeg python tools/render_c
     --stems stems_look.txt --bvh-root $B
 ```
 
+## BONES-SEED result
+
+The run of this workflow on BONES-SEED (`soma_uniform`, 142,220 clips with the mirrored copies) with the shipped
+binding, on 120 processes of a 128-core machine: about 530 frames/s, 14.5 hours for the main clips.
+
+- Lists: 123,220 main, 11,248 floor and 7,752 excluded clips. The run below is on the main list before its last
+  rule, 123,240 clips and 27.7 million frames at 30 fps.
+- Every clip solved. After `resolve_stopped.py`, 122,855 are stationary, 337 stopped with a collapsed trust region
+  and 48 at 300 iterations; those 385 carry the flag `stop`. They are most frequent where both hands rest on the
+  body (41 of the 376 `idle_hands_on_back_start` clips, clapping, rubbing hands).
+- Largest hard-constraint violation: ground 1e-6 m, collision 3e-4 m, limits and velocity 0. No clip has a ground
+  or collision flag.
+- QA flags: none on 120,992 clips (98.2 %); `vel_cap` on 1,477, nearly all at the wrist joints (7 rad/s);
+  `source_floor` on 400, of which 278 are the five `inj_right_leg_*_max` motions, hops on one leg.
+- `slip_cms` (the stance foot): median 1.14, 95th percentile 5.96 cm/s. `hover_mm_med`: median 6.9, 95th
+  percentile 13.2 mm. Foot lift ratio: median 0.89 (219 clips).
+- `ground_slip_cms_p95` is over 100 cm/s on 9,969 clips (8 %), fast walks and jogs, most of all sideways and
+  backwards, and crouched walks. Their median `slip_cms` is 3.15 cm/s: the stance foot holds, and the measure counts
+  robot surface within 5 mm of the ground at any time, so a low swing foot adds to it. This reading is from the two
+  definitions, not from a look at the frames.
+- Joints at a position limit, fraction of all frames: right wrist pitch 8.4 %, left wrist pitch 4.1 % (range
+  ±0.44 rad; the data is mirror symmetric, so the difference is the binding's), ankle roll 2.9 % and 2.4 %, hip
+  roll 2.4 % and 2.2 %, shoulder roll 2.2 % and 1.7 %, elbow 1.7 %, ankle pitch 0.8 %.
+- `train_stems.py` on the main list leaves 122,835 clips without the flag `stop`.
+
+Not run: the floor list. Not done: a physics simulation of the trajectories; roto's output is kinematic.
+
 ## Rebuild
 
 `<SDK checkout>` is a checkout of engineai_robotics_native_sdk at the commit above, `<PARC checkout>` one of
@@ -251,8 +289,8 @@ uv run python tools/build_colliders.py $T/t800pro_retarget.xml
 uv run --no-project --python 3.12 --with-requirements tools/bind_requirements.txt \
     python tools/bind_robot.py $T <PARC checkout>/data/assets/humanoid.xml
 uv run --no-project --python 3.12 --with-requirements tools/bind_requirements.txt \
-    python tools/bind_robot.py $T <SOMA rig>
-uv run python tools/fit_robot_height.py $T <SOMA rig> --parts lower
+    python tools/bind_robot.py $T ~/.cache/roto/soma_rig.npz --seed 4
+uv run python tools/fit_robot_height.py $T ~/.cache/roto/soma_rig.npz --ratio 1.095
 ```
 
 `build_colliders.py` takes about an hour on two cores: the meshes are dense, and the head pitch link is tested

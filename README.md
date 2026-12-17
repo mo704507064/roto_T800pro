@@ -19,8 +19,9 @@ ten tools, `tools/build_t800pro_model.py`, `tools/fit_robot_height.py`, `tools/c
 uv run roto one CLIP.bvh OUT.npz --robot assets/t800pro
 ```
 
-The shipped SOMA binding is bound to the public test rig, not to BONES-SEED, and has run on synthetic clips only
-(the test clip and a spine-bend check); the asset README says how to bind to your own rig and what is not tested.
+The shipped SOMA binding is bound to the SOMA rig of BONES-SEED and has run on the dataset: 123,240 flat-ground
+clips with their mirrored copies, every one solved, no hard constraint violated. The asset README has the workflow,
+the result and what is not tested.
 
 ## Robots and sources
 
@@ -28,7 +29,7 @@ The shipped SOMA binding is bound to the public test rig, not to BONES-SEED, and
 |---|---|---|---|
 | `a3_ultra_t3d0` | AgiBot A3 Ultra T3.0, fingers in a closed fist | default | default |
 | `unitree_g1` | Unitree G1 29-DoF of mjlab, sphere hands | yes | yes |
-| `assets/t800pro` (a path, not a name) | EngineAI T800 Pro, fingers in a closed fist, one waist joint | test-rig binding | yes |
+| `assets/t800pro` (a path, not a name) | EngineAI T800 Pro, fingers in a closed fist, one waist joint | yes | yes |
 
 A source needs its binding in the robot's asset directory: `soma_targets.npz` for SOMA BVH, `parc_targets.npz` for
 PARC ([docs/robots.md](docs/robots.md)). SOMA BVH also needs the SOMA rig of BONES-SEED, which `roto prepare` builds
