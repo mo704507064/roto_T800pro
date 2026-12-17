@@ -211,7 +211,7 @@ nothing of its support is beyond this check.
 
 ```
 uv run roto run --stems stems_main.txt --bvh-root $B --out out_t800pro --workers 120 --robot assets/t800pro
-uv run python tools/summarize_run.py out_t800pro --bvh-root $B --csv out_t800pro/summary.csv
+uv run python tools/summarize_run.py out_t800pro --bvh-root $B --csv out_t800pro/summary.csv --workers 120
 ```
 
 A clip that uses the 30 iterations of the SQP carries the QA flag `stop`: jumps do so most often. Its trajectory

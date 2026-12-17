@@ -3,7 +3,7 @@
 velocity or position limits, and how far the feet lift against the source.
 
     summarize_run.py OUT [--robot ROBOT] [--bvh-root BVH_ROOT] [--lift-sample N] [--soma-rig RIG] [--csv FILE]
-                     [--worst N]
+                     [--worst N] [--workers N]
 
 OUT is the directory of ``roto run`` (``OUT/summary.jsonl`` and ``OUT/<date>/<key>.npz``); the last summary line of a
 stem is its state. The tool prints
@@ -21,12 +21,18 @@ stem is its state. The tool prints
   so it takes at most ``--lift-sample N`` clips (default 300), evenly spaced in the sorted stems; 0 takes all;
 - the ``--worst N`` clips (default 10) by the number of flags, then by ground slip.
 
-``--csv FILE`` writes one row per clip. ROBOT defaults to assets/t800pro. Run it from the checkout.
+``--csv FILE`` writes one row per clip. ROBOT defaults to assets/t800pro. Run it from the checkout. The counts of
+the summary file print at once; reading every npz and the sampled source clips takes ``--workers N`` processes
+(default: the cores, at most 32) and reports its progress on stderr.
 """
 import argparse
 import csv
 import json
 import math
+import multiprocessing
+import os
+import sys
+import time
 from collections import Counter
 from pathlib import Path
 
@@ -76,6 +82,28 @@ def lift_ratio(q: np.ndarray, model: mujoco.MjModel, feet: list[int], heel: np.n
     return float((np.ptp(z, axis=0)[ok] / src[ok]).mean()) if ok.any() else float("nan")
 
 
+CTX: dict = {}  # set by main before the pool forks: model, qadr, lo, hi, feet, robot, out, bvh_root, soma_rig
+
+
+def read_clip(job: tuple[str, bool]) -> tuple[np.ndarray, int, float] | None:
+    """(frames at a limit per hinge, frames, lift ratio or NaN) of one stem; None without its npz."""
+    stem, with_lift = job
+    date, key = stem.split("__", 1)
+    npz = CTX["out"] / date / f"{key}.npz"
+    if not npz.is_file():
+        return None
+    q = np.load(npz)["qpos"].astype(np.float64)
+    qh = q[:, CTX["qadr"]]
+    at = ((qh - CTX["lo"] < LIMIT_TOL) | (CTX["hi"] - qh < LIMIT_TOL)).sum(axis=0)
+    lift = float("nan")
+    if with_lift:
+        bvh = CTX["bvh_root"] / date / f"{key}.bvh"
+        if bvh.is_file():
+            heel = soma.load_clip(bvh, CTX["robot"], CTX["soma_rig"]).source.heel
+            lift = lift_ratio(q, CTX["model"], CTX["feet"], heel)
+    return at, len(q), lift
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("out", type=Path)
@@ -85,6 +113,7 @@ def main() -> None:
     ap.add_argument("--soma-rig", type=Path, default=soma.RIG)
     ap.add_argument("--csv", type=Path, help="write one row per clip")
     ap.add_argument("--worst", type=int, default=10)
+    ap.add_argument("--workers", type=int, default=min(32, os.cpu_count() or 1))
     args = ap.parse_args()
 
     records = read_summary(args.out)
@@ -114,26 +143,32 @@ def main() -> None:
     feet = [model.body(str(n)).id for n in robot.slots["foot_body_names"]]
     at_frames, frames, at_clips, rows = np.zeros(len(joints)), 0, np.zeros(len(joints), dtype=int), []
     step = 1 if args.lift_sample <= 0 else max(1, -(-len(solved) // args.lift_sample))
-    for i, (stem, rec) in enumerate(sorted(solved.items())):
-        date, key = stem.split("__", 1)
-        npz = args.out / date / f"{key}.npz"
+    stems = sorted(solved)
+    jobs = [(stem, args.bvh_root is not None and i % step == 0) for i, stem in enumerate(stems)]
+    CTX.update(model=model, qadr=qadr, lo=lo, hi=hi, feet=feet, robot=robot, out=args.out, bvh_root=args.bvh_root,
+               soma_rig=args.soma_rig)
+    print("", end="", flush=True)   # the counts above reach a redirected file before the long part
+    t0 = time.monotonic()
+    pool = multiprocessing.get_context("fork").Pool(args.workers) if args.workers > 1 else None
+    results = pool.imap(read_clip, jobs, chunksize=64) if pool else map(read_clip, jobs)
+    for i, (stem, res) in enumerate(zip(stems, results, strict=True)):
+        rec = solved[stem]
         row = {"stem": stem, "frames": rec["frames"], "reason": rec["reason"], "flags": " ".join(rec["qa"]["flags"]),
                "vel_cap_hits": rec["qa"]["vel_cap_hits"], "vel_cap_joints": " ".join(rec["qa"]["vel_cap_joints"]),
                **{k: rec["qa"].get(k) for k in MEASURES}, "at_limit": "", "lift_ratio": float("nan")}
-        if npz.is_file():
-            q = np.load(npz)["qpos"].astype(np.float64)
-            at = (q[:, qadr] - lo < LIMIT_TOL) | (hi - q[:, qadr] < LIMIT_TOL)
-            at_frames += at.sum(axis=0)
-            frames += len(q)
-            hit = at.mean(axis=0) > LIMIT_CLIP_FRAC
+        if res is not None:
+            at, n, row["lift_ratio"] = res
+            at_frames += at
+            frames += n
+            hit = at / n > LIMIT_CLIP_FRAC
             at_clips += hit
             row["at_limit"] = " ".join(model.joint(int(j)).name for j in joints[hit])
-            if args.bvh_root is not None and i % step == 0:
-                bvh = args.bvh_root / date / f"{key}.bvh"
-                if bvh.is_file():
-                    heel = soma.load_clip(bvh, robot, args.soma_rig).source.heel
-                    row["lift_ratio"] = lift_ratio(q, model, feet, heel)
         rows.append(row)
+        if (i + 1) % 5000 == 0 or i + 1 == len(stems):
+            print(f"read {i + 1}/{len(stems)} clips, {time.monotonic() - t0:.0f} s", file=sys.stderr, flush=True)
+    if pool:
+        pool.close()
+        pool.join()
     print(f"joints at a position limit ({frames} frames of {len(rows)} clips; fraction of frames, clips over "
           f"{LIMIT_CLIP_FRAC:.0%}):")
     for i in np.argsort(-at_frames):
