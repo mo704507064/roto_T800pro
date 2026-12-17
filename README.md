@@ -11,10 +11,10 @@ terrain) are hard constraints that every SQP iterate holds. The outputs are trai
 
 This repository is [qiayuanl/roto](https://github.com/qiayuanl/roto) with one more robot, the EngineAI (众擎) T800 Pro,
 whose waist has a single yaw joint: [assets/t800pro](assets/t800pro/README.md). It adds the asset directory and
-thirteen tools, `tools/build_t800pro_model.py`, `tools/fit_robot_height.py`, `tools/check_waist_bend.py`,
+fourteen tools, `tools/build_t800pro_model.py`, `tools/fit_robot_height.py`, `tools/check_waist_bend.py`,
 `tools/select_stems.py`, `tools/audit_stems.py`, `tools/summarize_run.py`, `tools/group_run.py`,
 `tools/train_stems.py`, `tools/render_clip.py`, `tools/review_gallery.py`, `tools/side_balance.py`,
-`tools/support_check.py` and `tools/resolve_stopped.py`; the roto source is unchanged, and one test takes the dropped collider links per robot.
+`tools/support_check.py`, `tools/contact_check.py` and `tools/resolve_stopped.py`; the roto source is unchanged, and one test takes the dropped collider links per robot.
 
 ```
 uv run roto one CLIP.bvh OUT.npz --robot assets/t800pro

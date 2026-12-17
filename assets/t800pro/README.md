@@ -263,6 +263,11 @@ it lists the motions whose zero-moment point stays outside the feet, as it does 
 does not record. `kozak_dance`, a squat on one leg with the trunk leaning back, was found by eye in a render and
 is excluded by rule.
 
+`tools/contact_check.py out_t800pro stems_train.txt --csv contact.csv` reads two more signs from every trajectory:
+a body that stands in the air (no foot down and no fall: a human on a box or step the dataset does not record) and
+a body that rests on the ground with a knee, a hand or the pelvis. It counts clips, so one take that differs from
+the others of its motion shows, which the page of one clip per motion cannot.
+
 `tools/side_balance.py out_t800pro stems_train.txt` compares the left and the right joints over clips and their
 mirrored copies, where the source is mirror symmetric.
 
