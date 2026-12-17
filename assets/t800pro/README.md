@@ -169,6 +169,11 @@ binding too.
 
 ## BONES-SEED workflow
 
+`tools/bones_seed_pipeline.sh ROBOT NAME [main|floor|both]` runs the steps below in order for any robot and writes
+everything under `runs/NAME/`; `tools/scan_height_ratio.sh` tries source scales on a sample of clips.
+[docs/bones_seed_workflow.zh.md](../../docs/bones_seed_workflow.zh.md) is the workflow in Chinese. The steps one by
+one:
+
 From the checkout, with the BONES-SEED download in `~/bones_seed` (`soma_shapes/` and the extracted
 `soma_uniform/bvh/`). In a shell that has sourced ROS, run `unset PYTHONPATH` first: the ROS Python packages on
 it break `pytest` and can shadow packages of the environments.
@@ -291,8 +296,8 @@ mirrored copies, where the source is mirror symmetric.
 The run of this workflow on BONES-SEED (`soma_uniform`, 142,220 clips with the mirrored copies) with the shipped
 binding, on 120 processes of a 128-core machine: about 530 frames/s, 14.5 hours for the main clips.
 
-- Lists: 123,220 main, 11,248 floor and 7,752 excluded clips. The run below is on the main list before its last
-  rule, 123,240 clips and 27.7 million frames at 30 fps.
+- Lists: 123,106 main, 11,248 floor and 7,866 excluded clips. The run below is on the main list before its last
+  rules, 123,240 clips and 27.7 million frames at 30 fps.
 - Every clip solved. After `resolve_stopped.py`, 122,855 are stationary, 337 stopped with a collapsed trust region
   and 48 at 300 iterations; those 385 carry the flag `stop`. They are most frequent where both hands rest on the
   body (41 of the 376 `idle_hands_on_back_start` clips, clapping, rubbing hands).
@@ -309,7 +314,9 @@ binding, on 120 processes of a 128-core machine: about 530 frames/s, 14.5 hours 
 - Joints at a position limit, fraction of all frames: right wrist pitch 8.4 %, left wrist pitch 4.1 % (range
   ±0.44 rad; the data is mirror symmetric, so the difference is the binding's), ankle roll 2.9 % and 2.4 %, hip
   roll 2.4 % and 2.2 %, shoulder roll 2.2 % and 1.7 %, elbow 1.7 %, ankle pitch 0.8 %.
-- `train_stems.py` on the main list leaves 122,835 clips without the flag `stop`.
+- `train_stems.py` on the main list, with the tables of `contact_check.py` and `support_check.py` on the lowered
+  clips, leaves 120,530 clips: it drops 384 with the flag `stop`, 79 with a knee on the ground and 2,113 that hold
+  a pose the feet cannot carry.
 
 Not run: the floor list. Not done: a physics simulation of the trajectories; roto's output is kinematic.
 

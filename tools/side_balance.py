@@ -32,6 +32,13 @@ def read(stem: str) -> tuple[np.ndarray, np.ndarray, int, list[str]] | None:
     return q.sum(axis=0), np.abs(q).sum(axis=0), len(q), [str(n) for n in clip["joint_names"][1:]]
 
 
+def side_key(name: str, word: str, letter: str) -> str | None:
+    """The joint name without its side (``left_hip_pitch_joint``, ``J01_HIP_ROLL_L``) and index; None for a joint of
+    another side or of none."""
+    m = re.fullmatch(rf"(?:J\d+_)?(.+)_{letter}", name) or re.fullmatch(rf"{word}_(.+?)(?:_joint)?", name)
+    return m.group(1) if m else None
+
+
 def main() -> None:
     global OUT
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -59,13 +66,13 @@ def main() -> None:
     print(f"{'joint':16s} {'mean L':>8s} {'mean R':>8s} {'|L|':>8s} {'|R|':>8s} {'|L|-|R|':>8s}   degrees")
     index = {n: i for i, n in enumerate(names)}
     for left in names:
-        m = re.fullmatch(r"J\d+_(.+)_L", left)
-        right = next((n for n in names if m and re.fullmatch(rf"J\d+_{m.group(1)}_R", n)), None)
+        key = side_key(left, "left", "L")
+        right = next((n for n in names if key and n != left and side_key(n, "right", "R") == key), None)
         if right is None:
             continue
         i, j = index[left], index[right]
         v = np.rad2deg([total[i], total[j], total_abs[i], total_abs[j]]) / frames
-        print(f"{m.group(1):16s} {v[0]:8.2f} {v[1]:8.2f} {v[2]:8.2f} {v[3]:8.2f} {v[2] - v[3]:8.2f}")
+        print(f"{key:16s} {v[0]:8.2f} {v[1]:8.2f} {v[2]:8.2f} {v[3]:8.2f} {v[2] - v[3]:8.2f}")
 
 
 if __name__ == "__main__":

@@ -12,11 +12,12 @@ DIR/<stem>.jpg, a sheet of at most 12 of its frames, evenly spaced, four to a ro
 (default 640). A clip whose two files exist is skipped unless --redo is given. --workers N renders in N processes,
 each with its share of the stems. A frame
 shows the robot's visual meshes at ``qpos`` of OUT/<date>/<key>.npz on a checker floor of 0.5 m squares at z = 0 and,
---offset metres (default 1.1) to its right on the screen, what the solver tracked: the slot points of the source at
+--offset metres to its right on the screen, what the solver tracked: the slot points of the source at
 the robot's scale (blue) and the source toe and ankle joints (orange), from the clip of BVH_ROOT. --offset 0 draws
 the points on the robot. Without --bvh-root the robot stands alone. The camera keeps its direction and follows the
-root, smoothed over one second, at the height --look-z (default 0.9 m; 0.1 with --distance 1.6 and --elevation -3
-is a close view of the feet on the ground).
+root, smoothed over one second, at the height --look-z. --distance, --look-z and --offset default to 2.1, 0.52 and
+0.63 times the height of the robot's bind pose (3.6, 0.9 and 1.1 m on the T800 Pro); --look-z 0.1 with --distance
+1.6 and --elevation 0 is a close view of the feet on the ground.
 
 The roto environment holds MuJoCo without an OpenGL binding: ``--with pyopengl`` adds it, and MUJOCO_GL=egl renders
 without a display. The encoder is the ``ffmpeg`` on the PATH or the one of imageio-ffmpeg. Run it from the checkout.
@@ -86,9 +87,9 @@ def main() -> None:
     ap.add_argument("--size", default="1280x720")
     ap.add_argument("--azimuth", type=float, default=135.0)
     ap.add_argument("--elevation", type=float, default=-12.0)
-    ap.add_argument("--distance", type=float, default=3.6)
-    ap.add_argument("--look-z", type=float, default=0.9, help="m, the height the camera looks at")
-    ap.add_argument("--offset", type=float, default=1.1, help="m, the source to the right of the robot; 0: on it")
+    ap.add_argument("--distance", type=float, help="m, the camera from the point it looks at")
+    ap.add_argument("--look-z", type=float, help="m, the height the camera looks at")
+    ap.add_argument("--offset", type=float, help="m, the source to the right of the robot; 0: on it")
     ap.add_argument("--slow", type=float, default=1.0, help="play this many times slower")
     ap.add_argument("--tile", type=int, default=640, help="pixels, the width of a frame on the sheet")
     ap.add_argument("--crf", type=int, default=20, help="x264 quality: larger is smaller and coarser")
@@ -125,6 +126,10 @@ def main() -> None:
         return
 
     robot = roto.load_robot(args.robot)
+    tall = float(np.ptp(np.asarray(robot.slots["bind_world_pos"])[:, 2]))   # the height of the bind pose
+    for name, factor in (("distance", 2.1), ("look_z", 0.52), ("offset", 0.63)):
+        if getattr(args, name) is None:
+            setattr(args, name, factor * tall)
     model = scene_model(robot.model_path, width, height)
     data = mujoco.MjData(model)
     renderer = mujoco.Renderer(model, height, width, max_geom=4000)
