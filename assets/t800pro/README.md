@@ -221,7 +221,8 @@ holds every hard constraint, and more iterations finish it:
 uv run python tools/resolve_stopped.py out_t800pro --bvh-root $B --workers 120
 ```
 
-`tools/group_run.py out_t800pro` groups the table of `--csv` by motion name. `summarize_run.py` prints the status and QA flag counts, the joints at their velocity and position limits, the foot
+`tools/group_run.py out_t800pro` groups the table of `--csv` by motion name. `tools/train_stems.py stems_main.txt
+out_t800pro > stems_train.txt` keeps the stems of the list that the run solved without the flag `stop`. `summarize_run.py` prints the status and QA flag counts, the joints at their velocity and position limits, the foot
 lift ratio against the source and the worst clips. `roto run` resumes: a second call solves only the clips without
 an output. Give it flat-ground clips only.
 
