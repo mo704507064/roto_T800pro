@@ -58,3 +58,4 @@ props: horizontal bar
 position: sitting on chair
 position: on a box
 ^kozak_dance
+^side_lift_360_R

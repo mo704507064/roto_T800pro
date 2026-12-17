@@ -22,8 +22,10 @@ Per frame the tool takes
 Per clip it writes, with --csv, the frames with a d, the fraction of them with d over the margin (default 0.10 m),
 the longest run of such frames in seconds, and the median and the 95th percentile of d. It prints the quantiles
 over the clips, the clips over three run lengths, and the --top motions (default 60) of 6 clips or more by their
-median longest run. A long run is a body held where the feet cannot hold it: a seat, a support, or a pose no
-robot keeps. Short runs belong to runs, jumps and turns. Run it from the checkout.
+median fraction outside and by their median longest run. A large fraction or a long run is a body held where the
+feet cannot hold it: a seat or a support the source had, or a pose the retarget gave that no robot keeps
+(`kozak_dance`, a squat on one leg with the trunk leaning back, has a median fraction of 0.49 and a median run of
+0.47 s). Short runs belong to runs, jumps and turns. Run it from the checkout.
 """
 import argparse
 import csv
@@ -150,12 +152,13 @@ def main() -> None:
     by = defaultdict(list)
     for r in rows:
         by[motion(r["stem"].split("__", 1)[1])].append(r)
-    table = sorted(((st.median(r["run_s"] for r in rs), m, rs) for m, rs in by.items() if len(rs) >= 6),
-                   key=lambda x: -x[0])
-    print("motions of 6 clips or more by their median longest run: run s, fraction outside, clips over 1 s / clips")
-    for med, m, rs in table[:args.top]:
-        print(f"  {med:6.2f}  {st.median(r['frac_out'] for r in rs):5.2f}  "
-              f"{sum(r['run_s'] >= 1.0 for r in rs):4d} / {len(rs):4d}  {m}")
+    for key, title in (("frac_out", "median fraction of frames outside"), ("run_s", "median longest run")):
+        table = sorted(((st.median(r[key] for r in rs), m, rs) for m, rs in by.items() if len(rs) >= 6),
+                       key=lambda x: -x[0])
+        print(f"motions of 6 clips or more by their {title}: fraction outside, run s, clips over 1 s / clips")
+        for _, m, rs in table[:args.top]:
+            print(f"  {st.median(r['frac_out'] for r in rs):5.2f}  {st.median(r['run_s'] for r in rs):6.2f}  "
+                  f"{sum(r['run_s'] >= 1.0 for r in rs):4d} / {len(rs):4d}  {m}")
     if args.csv is not None:
         with args.csv.open("w", newline="") as f:
             w = csv.DictWriter(f, fieldnames=list(rows[0]))

@@ -8,11 +8,12 @@ A stem list of BONES-SEED holds many takes of one motion (the key without its ta
 and what carries the body is a property of the motion, so one clip per motion is enough to judge it.
 
 ``pick`` writes one stem per motion of STEMS: with --support (the table of support_check.py) the clip with the
-longest run of its zero-moment point outside the feet, the take most likely to show a support; else the first
-original clip. Render them with render_clip.py into VIDEO_DIR.
+largest fraction of its frames with the zero-moment point outside the feet, the take most likely to show a support;
+else the first original clip. Render them with render_clip.py into VIDEO_DIR.
 
 ``html`` writes VIDEO_DIR/index.html for the clips rendered there: per motion its sheet of frames (a click opens the
-video), the clips of the motion in STEMS and its support numbers, sorted by them. Two buttons per motion mark it
+video), the clips of the motion in STEMS and its support numbers (the median over its clips of that fraction and of
+the longest run outside), sorted by the fraction. Two buttons per motion mark it
 "exclude" or "floor"; the marks stay in the browser, and the page saves them as exclude_motions.txt and
 floor_motions.txt, the lists select_stems.py reads from its rules directory. The page needs no network.
 """
@@ -44,7 +45,8 @@ button.x.on{background:#e5484d;color:#fff}button.f.on{background:#f5a524;color:#
 <header>
 <b>T800 Pro 动作筛选</b>
 <input id="q" placeholder="按名字搜索" size="22">
-<select id="sort"><option value="run">按支撑可疑度</option><option value="name">按名字</option>
+<select id="sort"><option value="frac">按超出帧比例</option><option value="run">按最长持续时间</option>
+<option value="name">按名字</option>
 <option value="n">按片段数</option></select>
 <select id="cols"><option value="1">每行 1 个</option><option value="2" selected>每行 2 个</option>
 <option value="3">每行 3 个</option></select>
@@ -65,7 +67,8 @@ function card(d) {
   const el = document.createElement("div");
   el.className = "card " + (marks[d.m] || "");
   const file = encodeURIComponent(d.stem);
-  const run = d.run_max == null ? "" : `支撑范围外最长 ${d.run_max.toFixed(2)} 秒（中位 ${d.run_med.toFixed(2)} 秒）`;
+  const run = d.frac == null ? "" :
+    `重心落在脚外：${(100 * d.frac).toFixed(0)}% 的帧，最长 ${d.run_med.toFixed(2)} 秒（各段中位数）`;
   el.innerHTML = `<h3>${d.m} <span>${d.n} 段　${run}　${d.stem}</span>
     <button class="x">排除</button><button class="f">地面集</button></h3>
     <img loading="lazy" src="${file}.jpg" title="点击播放视频">`;
@@ -100,7 +103,8 @@ function refresh() {
   rows = DATA.filter(d => (!q || d.m.toLowerCase().includes(q)) && (!only || marks[d.m]));
   if (sort === "name") rows.sort((a, b) => a.m.localeCompare(b.m));
   else if (sort === "n") rows.sort((a, b) => b.n - a.n);
-  else rows.sort((a, b) => (b.run_max ?? -1) - (a.run_max ?? -1) || a.m.localeCompare(b.m));
+  else if (sort === "run") rows.sort((a, b) => (b.run_med ?? -1) - (a.run_med ?? -1) || a.m.localeCompare(b.m));
+  else rows.sort((a, b) => (b.frac ?? -1) - (a.frac ?? -1) || a.m.localeCompare(b.m));
   list.innerHTML = ""; shown = 0; more(); counts();
 }
 function save(kind, name) {
@@ -125,11 +129,12 @@ def read_stems(path: Path) -> list[str]:
     return [ln.strip() for ln in path.read_text().splitlines() if ln.strip()]
 
 
-def read_support(path: Path | None) -> dict[str, float]:
+def read_support(path: Path | None) -> dict[str, tuple[float, float]]:
+    """{stem: (fraction of frames outside, longest run outside in s)} of the table of support_check.py."""
     if path is None:
         return {}
     with path.open(newline="") as f:
-        return {r["stem"]: float(r["run_s"]) for r in csv.DictReader(f)}
+        return {r["stem"]: (float(r["frac_out"]), float(r["run_s"])) for r in csv.DictReader(f)}
 
 
 def name_of(stem: str) -> str:
@@ -147,21 +152,22 @@ def main() -> None:
     html.add_argument("stems", type=Path)
     html.add_argument("--support", type=Path)
     args = ap.parse_args()
-    stems, run = read_stems(args.stems), read_support(args.support)
+    stems, sup = read_stems(args.stems), read_support(args.support)
     by = defaultdict(list)
     for s in stems:
         by[name_of(s)].append(s)
     if args.cmd == "pick":
         for _, clips in sorted(by.items()):
             originals = [s for s in clips if not s.endswith("_M")] or clips
-            print(max(originals, key=lambda s: run.get(s, 0.0)) if run else originals[0])
+            print(max(originals, key=lambda s: sup.get(s, (0.0, 0.0))) if sup else originals[0])
         return
     data = []
     for jpg in sorted(args.video_dir.glob("*.jpg")):
         m = name_of(jpg.stem)
-        runs = [run[s] for s in by.get(m, []) if s in run]
+        rows = [sup[s] for s in by.get(m, []) if s in sup]
         data.append({"m": m, "stem": jpg.stem, "n": len(by.get(m, [])),
-                     "run_max": max(runs) if runs else None, "run_med": st.median(runs) if runs else None})
+                     "frac": st.median(r[0] for r in rows) if rows else None,
+                     "run_med": st.median(r[1] for r in rows) if rows else None})
     page = args.video_dir / "index.html"
     page.write_text(PAGE.replace("__DATA__", json.dumps(data, ensure_ascii=False)), encoding="utf-8")
     print(f"{page}: {len(data)} motions of {len(by)} in the list")
