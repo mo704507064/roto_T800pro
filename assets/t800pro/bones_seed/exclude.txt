@@ -57,3 +57,4 @@ props: sunbed
 props: horizontal bar
 position: sitting on chair
 position: on a box
+^kozak_dance

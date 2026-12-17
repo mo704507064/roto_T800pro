@@ -245,6 +245,11 @@ MUJOCO_GL=egl uv run --with pyopengl --with imageio-ffmpeg python tools/render_c
     --stems stems_look.txt --bvh-root $B
 ```
 
+`tools/support_check.py out_t800pro stems_train.txt --csv support.csv` looks for clips the feet alone cannot carry:
+it lists the motions whose zero-moment point stays outside the feet, as it does for a human on a seat the dataset
+does not record. `kozak_dance`, a squat on one leg with the trunk leaning back, was found by eye in a render and
+is excluded by rule.
+
 `tools/side_balance.py out_t800pro stems_train.txt` compares the left and the right joints over clips and their
 mirrored copies, where the source is mirror symmetric.
 
