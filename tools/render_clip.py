@@ -3,11 +3,14 @@
 
     MUJOCO_GL=egl uv run --with pyopengl --with imageio-ffmpeg python tools/render_clip.py OUT STEM ... \\
         --bvh-root BVH_ROOT [--stems FILE] [--video-dir DIR] [--robot ROBOT] [--soma-rig RIG] [--size WxH]
-        [--azimuth DEG] [--elevation DEG] [--distance M] [--offset M] [--slow N]
+        [--azimuth DEG] [--elevation DEG] [--distance M] [--offset M] [--slow N] [--tile PX] [--crf N]
+        [--workers N] [--redo]
 
 OUT is the directory of ``roto run``; a STEM is ``<date>__<key>`` and --stems FILE lists more of them, one per line.
 Each clip becomes DIR/<stem>.mp4 (DIR defaults to OUT/video) at the frame rate of the clip over --slow, and
-DIR/<stem>.jpg, a sheet of at most 12 of its frames, evenly spaced, four to a row. A frame
+DIR/<stem>.jpg, a sheet of at most 12 of its frames, evenly spaced, four to a row, each --tile pixels wide
+(default 640). A clip whose two files exist is skipped unless --redo is given. --workers N renders in N processes,
+each with its share of the stems. A frame
 shows the robot's visual meshes at ``qpos`` of OUT/<date>/<key>.npz on a checker floor of 0.5 m squares at z = 0 and,
 --offset metres (default 1.1) to its right on the screen, what the solver tracked: the slot points of the source at
 the robot's scale (blue) and the source toe and ankle joints (orange), from the clip of BVH_ROOT. --offset 0 draws
@@ -20,6 +23,8 @@ without a display. The encoder is the ``ffmpeg`` on the PATH or the one of image
 import argparse
 import shutil
 import subprocess
+import sys
+import tempfile
 from pathlib import Path
 
 import mujoco
@@ -83,6 +88,10 @@ def main() -> None:
     ap.add_argument("--distance", type=float, default=3.6)
     ap.add_argument("--offset", type=float, default=1.1, help="m, the source to the right of the robot; 0: on it")
     ap.add_argument("--slow", type=float, default=1.0, help="play this many times slower")
+    ap.add_argument("--tile", type=int, default=640, help="pixels, the width of a frame on the sheet")
+    ap.add_argument("--crf", type=int, default=20, help="x264 quality: larger is smaller and coarser")
+    ap.add_argument("--workers", type=int, default=1)
+    ap.add_argument("--redo", action="store_true", help="render the clips whose files exist again")
     args = ap.parse_args()
     stems = list(args.stem)
     if args.stems is not None:
@@ -93,6 +102,25 @@ def main() -> None:
     video_dir = args.video_dir or args.out / "video"
     video_dir.mkdir(parents=True, exist_ok=True)
     exe = ffmpeg_exe()
+    if not args.redo:
+        stems = [s for s in stems if not ((video_dir / f"{s}.mp4").is_file() and (video_dir / f"{s}.jpg").is_file())]
+    if args.workers > 1 and len(stems) > 1:
+        # one process per share: each makes its own OpenGL context
+        shared = [a for a in sys.argv[1:] if a not in args.stem]
+        for flag in ("--stems", "--workers"):
+            if flag in shared:
+                i = shared.index(flag)
+                del shared[i:i + 2]
+        with tempfile.TemporaryDirectory() as tmp:
+            procs = []
+            for k in range(min(args.workers, len(stems))):
+                part = Path(tmp) / f"stems_{k}.txt"
+                part.write_text("".join(s + "\n" for s in stems[k::args.workers]))
+                procs.append(subprocess.Popen([sys.executable, sys.argv[0], *shared, "--stems", str(part)]))
+            failed = sum(p.wait() != 0 for p in procs)
+        if failed:
+            raise SystemExit(f"{failed} of {len(procs)} render processes failed")
+        return
 
     robot = roto.load_robot(args.robot)
     model = scene_model(robot.model_path, width, height)
@@ -129,7 +157,7 @@ def main() -> None:
         enc = subprocess.Popen(
             [exe, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{width}x{height}",
              "-framerate", f"{fps / args.slow:.6g}", "-i", "-", "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p",
-             "-crf", "20", str(mp4)], stdin=subprocess.PIPE)
+             "-crf", str(args.crf), str(mp4)], stdin=subprocess.PIPE)
         for t in range(len(q)):
             data.qpos[:] = q[t]
             mujoco.mj_kinematics(model, data)
@@ -145,7 +173,7 @@ def main() -> None:
             raise SystemExit(f"{stem}: ffmpeg failed")
         every = max(1, -(-len(q) // 12))                # 12 frames at most, evenly spaced, on one sheet
         subprocess.run([exe, "-y", "-loglevel", "error", "-i", str(mp4), "-vf",
-                        f"select=not(mod(n\\,{every})),scale=640:-2,tile=4x3", "-frames:v", "1", "-q:v", "3",
+                        f"select=not(mod(n\\,{every})),scale={args.tile}:-2,tile=4x3", "-frames:v", "1", "-q:v", "3",
                         str(mp4.with_suffix(".jpg"))], check=True)
         print(f"{mp4}: {len(q)} frames, {len(q) / fps * args.slow:.1f} s; {mp4.with_suffix('.jpg').name}: every "
               f"{every} frames")

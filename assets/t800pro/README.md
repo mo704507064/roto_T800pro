@@ -245,6 +245,19 @@ MUJOCO_GL=egl uv run --with pyopengl --with imageio-ffmpeg python tools/render_c
     --stems stems_look.txt --bvh-root $B
 ```
 
+5. A review by eye, one clip per motion name (about 3,600 in the main list). The page sorts the motions by the
+support numbers, shows a sheet of frames per motion with its video a click away, and saves the motions a person
+marks as `exclude_motions.txt` and `floor_motions.txt`, which `select_stems.py` reads from `bones_seed/`:
+
+```
+uv run python tools/support_check.py out_t800pro stems_train.txt --csv support.csv --workers 120 > support.txt
+uv run python tools/review_gallery.py pick stems_train.txt --support support.csv > stems_gallery.txt
+MUJOCO_GL=egl uv run --with pyopengl --with imageio-ffmpeg python tools/render_clip.py out_t800pro \
+    --stems stems_gallery.txt --bvh-root $B --video-dir gallery --size 640x360 --tile 320 --crf 28 --workers 16
+uv run python tools/review_gallery.py html gallery stems_train.txt --support support.csv
+(cd gallery && python3 -m http.server 8000)
+```
+
 `tools/support_check.py out_t800pro stems_train.txt --csv support.csv` looks for clips the feet alone cannot carry:
 it lists the motions whose zero-moment point stays outside the feet, as it does for a human on a seat the dataset
 does not record. `kozak_dance`, a squat on one leg with the trunk leaning back, was found by eye in a render and

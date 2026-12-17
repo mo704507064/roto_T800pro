@@ -9,8 +9,10 @@ assets/t800pro/bones_seed) hold one rule per line. A plain line is a regular exp
 line ``props: REGEX`` or ``position: REGEX`` is searched, case ignored, in the ``content_props`` or
 ``content_body_position`` column of the clip in CSV, metadata/seed_metadata_*.csv of the dataset (a mirrored clip
 takes the row of its original); these rules tell apart clips of one motion name, and without --metadata they are
-skipped. A clip that matches a rule of exclude.txt is excluded; else one that matches a rule of floor.txt is a
-floor clip; every other clip is a main clip.
+skipped. DIR/exclude_motions.txt and DIR/floor_motions.txt, when they exist, hold exact motion names (the key
+without its take number, actor and mirror mark), one per line: the lists a person marks in the page of
+review_gallery.py. A clip that matches a rule or a name of the exclude files is excluded; else one that matches the
+floor files is a floor clip; every other clip is a main clip.
 
 The tool writes, into the output directory (default: the current one), ``stems_main.txt``, ``stems_floor.txt`` and
 ``stems_excluded.txt``, each with the original clips before the mirrored ones (keys that end in ``_M``), so a run
@@ -37,6 +39,13 @@ def rules(path: Path) -> list[tuple[str, str, re.Pattern]]:
     return out
 
 
+def motions(path: Path) -> set[str]:
+    """The motion names of a list file; empty without the file."""
+    if not path.is_file():
+        return set()
+    return {ln.strip() for ln in path.read_text().splitlines() if ln.strip() and not ln.startswith("#")}
+
+
 def motion(key: str) -> str:
     """The key without its take number, actor and mirror mark."""
     return re.sub(r"(_?\d{3}[a-z]?\d*)?(_ns)?__A\d+(_M)?$", "", key)
@@ -50,6 +59,8 @@ def main() -> None:
     ap.add_argument("--out-dir", type=Path, default=Path("."))
     args = ap.parse_args()
     sets = {"excluded": rules(args.rules / "exclude.txt"), "floor": rules(args.rules / "floor.txt")}
+    listed = {name: motions(args.rules / f"{stem}_motions.txt") for name, stem in (("excluded", "exclude"),
+                                                                                  ("floor", "floor"))}
     rows: dict[str, dict] = {}
     if args.metadata is not None:
         with args.metadata.open(newline="", encoding="utf-8") as f:
@@ -69,7 +80,8 @@ def main() -> None:
             missing += row is None
             fields.update(row or {})
         for name, rs in sets.items():
-            rule = next((label for label, field, p in rs if p.search(fields[field])), None)
+            rule = f"{name[:7]}_motions.txt" if motion(key) in listed[name] else None
+            rule = rule or next((label for label, field, p in rs if p.search(fields[field])), None)
             if rule is not None:
                 out[name].append(stem)
                 hits.setdefault((name, rule), Counter())[motion(key)] += 1
