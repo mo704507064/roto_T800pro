@@ -12,8 +12,10 @@ Per frame the tool takes
   central differences;
 - the ZMP of a point mass, (x, y) of c less c_z a_xy / (g + a_z); the rate of the angular momentum about c is left
   out, so fast arm and trunk swings shift the true ZMP by a few centimetres;
-- the support area: the convex hull, on the ground, of the hull vertices of the two foot bodies (the foot bodies of
-  retarget_slots.npz, its floor samples) within CONTACT_Z of the ground;
+- the support area: the convex hull, on the ground, of every hull vertex of each foot body that has a vertex
+  within CONTACT_Z of the ground (the foot bodies of retarget_slots.npz, its floor samples). It is the whole
+  footprint of a foot that touches: a robot on its toes with its weight over the mid-foot counts as carried, since
+  it only has to lower its heels;
 - d, the distance of the ZMP outside that area, 0 inside. Frames with no foot vertex near the ground (flight) or
   with g + a_z under 0.3 g have no d.
 
@@ -41,7 +43,7 @@ from select_stems import motion
 import roto
 
 G = 9.81
-CONTACT_Z = 0.02     # m, a foot hull vertex at most this above the ground is in the support area
+CONTACT_Z = 0.02     # m, a foot with a hull vertex at most this above the ground is down
 MIN_LOAD = 0.3       # of g: below this vertical load the frame is near free fall and has no ZMP
 CTX: dict = {}
 
@@ -82,8 +84,8 @@ def check(stem: str) -> dict | None:
         mujoco.mj_kinematics(model, data)
         mujoco.mj_comPos(model, data)
         com[t] = data.subtree_com[CTX["root"]]
-        pts.append(np.concatenate([data.xpos[b] + loc @ data.xmat[b].reshape(3, 3).T
-                                   for b, loc in zip(feet, local, strict=True)]))
+        world = [data.xpos[b] + loc @ data.xmat[b].reshape(3, 3).T for b, loc in zip(feet, local, strict=True)]
+        pts.append([w[:, :2] for w in world if w[:, 2].min() <= CONTACT_Z])   # the footprint of each foot down
     pad = np.pad(com, ((1, 1), (0, 0)), mode="edge")
     com = (pad[:-2] + pad[1:-1] + pad[2:]) / 3.0
     acc = np.zeros_like(com)
@@ -92,9 +94,8 @@ def check(stem: str) -> dict | None:
     load = G + acc[:, 2]
     d = np.full(len(q), np.nan)
     for t in range(len(q)):
-        ground = pts[t][pts[t][:, 2] <= CONTACT_Z, :2]
-        if len(ground) and load[t] >= MIN_LOAD * G:
-            d[t] = outside(com[t, :2] - com[t, 2] * acc[t, :2] / load[t], ground)
+        if pts[t] and load[t] >= MIN_LOAD * G:
+            d[t] = outside(com[t, :2] - com[t, 2] * acc[t, :2] / load[t], np.concatenate(pts[t]))
     ok = ~np.isnan(d)
     if not ok.any():
         return {"stem": stem, "frames": len(q), "support_frames": 0, "frac_out": 0.0, "run_s": 0.0,
