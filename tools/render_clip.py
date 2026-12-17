@@ -41,7 +41,7 @@ def scene_model(model_path: Path, width: int, height: int) -> mujoco.MjModel:
     mat.textures[mujoco.mjtTextureRole.mjTEXROLE_RGB] = "render_grid"
     spec.worldbody.add_geom(name="render_floor", type=mujoco.mjtGeom.mjGEOM_PLANE, size=[0, 0, 0.05],
                             material="render_grid", contype=0, conaffinity=0, group=1)
-    spec.worldbody.add_light(pos=[0, 0, 5], dir=[0.2, 0.3, -1], castshadow=False)
+    spec.worldbody.add_light(type=mujoco.mjtLightType.mjLIGHT_DIRECTIONAL, dir=[0.2, 0.3, -1], castshadow=False)
     spec.visual.headlight.ambient = [0.45, 0.45, 0.45]
     spec.visual.headlight.diffuse = [0.6, 0.6, 0.6]
     spec.visual.global_.offwidth, spec.visual.global_.offheight = width, height

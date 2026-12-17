@@ -245,6 +245,9 @@ MUJOCO_GL=egl uv run --with pyopengl --with imageio-ffmpeg python tools/render_c
     --stems stems_look.txt --bvh-root $B
 ```
 
+`tools/side_balance.py out_t800pro stems_train.txt` compares the left and the right joints over clips and their
+mirrored copies, where the source is mirror symmetric.
+
 ## BONES-SEED result
 
 The run of this workflow on BONES-SEED (`soma_uniform`, 142,220 clips with the mirrored copies) with the shipped
