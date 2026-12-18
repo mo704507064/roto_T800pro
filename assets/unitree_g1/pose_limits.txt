@@ -1,0 +1,10 @@
+# What a person's motion can ask of the G1's hips and waist, in degrees: REGEX LO HI, - for no bound.
+# Read by tools/pose_check.py. The limits of the robot are wider (hip pitch to +165, hip roll to 170, hip yaw to
+# 158): in a deep crouch the solver can slide into the second set of angles that gives the same thigh direction and
+# stay there. On BONES-SEED, 5 of 122,535 clips did (all crouches of 230125): hip pitch 165, hip roll 148 to 162,
+# hip yaw 119 to 133, while every other clip stays below hip roll 100 and within hip yaw -101 to 110.
+hip_pitch          -    100
+left_hip_roll      -    100
+right_hip_roll  -100      -
+hip_yaw         -110    110
+waist_yaw       -100    100

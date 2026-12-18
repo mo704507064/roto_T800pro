@@ -12,8 +12,9 @@
 #     WORKERS     processes [the cores less 8]
 #     RULES       the rules of select_stems.py [assets/t800pro/bones_seed]
 #     SOMA_RIG    the SOMA rig [that of `roto prepare`]
+#     POSE_LIMITS the rules of pose_check.py [pose_limits.txt of the robot's asset directory; no file, no check]
 #
-# Steps, for the main list (the floor list skips 7 and keeps every solved clip):
+# Steps, for the main list (the floor list skips 7 and keeps every solved clip that passes 7b):
 #     1  select_stems.py     the lists of main, floor and excluded clips, from the names and the metadata
 #     2  roto run            every clip of the list
 #     3  resolve_stopped.py  the clips that used the iteration budget, with 300 iterations
@@ -21,7 +22,8 @@
 #     5  ground_clips.py     the clips again, lowered onto the ground where they hover
 #     6  contact_check.py    bodies that stand in the air, knees and hands on the ground
 #     7  support_check.py    poses the feet cannot carry (the zero-moment point)
-#     8  train_stems.py      the training list: solved to the end, no knee down, no pose held off the feet
+#     7b pose_check.py       hips turned into angles no motion asks for (needs the robot's pose_limits.txt)
+#     8  train_stems.py      the training list: solved to the end, no knee down, no pose held off the feet, no such hip
 #     9  side_balance.py     left against right over clips and their mirrored copies
 #
 # Output under runs/NAME/: stems_{main,floor,excluded}.txt; out_SET/ (roto) and out_SET_grounded/ (the clips to train
@@ -29,7 +31,7 @@
 set -euo pipefail
 
 if [ $# -lt 2 ]; then
-    sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
     exit 2
 fi
 ROBOT=$1
@@ -43,6 +45,9 @@ WORKERS=${WORKERS:-$(( $(nproc) > 16 ? $(nproc) - 8 : $(nproc) ))}
 RULES=${RULES:-assets/t800pro/bones_seed}
 RIG=()
 [ -n "${SOMA_RIG:-}" ] && RIG=(--soma-rig "$SOMA_RIG")
+if [ -z "${POSE_LIMITS:-}" ]; then
+    if [ -d "$ROBOT" ]; then POSE_LIMITS=$ROBOT/pose_limits.txt; else POSE_LIMITS=assets/$ROBOT/pose_limits.txt; fi
+fi
 RUN=runs/$NAME
 REP=$RUN/reports
 mkdir -p "$REP"
@@ -97,6 +102,17 @@ for SET in $SETS; do
         --csv "$REP/${SET}_contact.csv" --workers "$WORKERS" > "$REP/${SET}_contact.txt"
     sed -n '2,12p' "$REP/${SET}_contact.txt"
 
+    POSE=()
+    if [ -f "$POSE_LIMITS" ]; then
+        say "7b the pose check, rules of $POSE_LIMITS"
+        uv run python tools/pose_check.py "$GROUNDED" "$REP/${SET}_solved.txt" "$POSE_LIMITS" \
+            --csv "$REP/${SET}_pose.csv" --workers "$WORKERS" > "$REP/${SET}_pose.txt"
+        grep 'clips to drop' "$REP/${SET}_pose.txt"
+        POSE=(--pose "$REP/${SET}_pose.csv")
+    else
+        echo "no $POSE_LIMITS: the pose check is skipped"
+    fi
+
     if [ "$SET" = main ]; then
         say "7 the support check on the lowered clips"
         uv run python tools/support_check.py "$GROUNDED" "$REP/${SET}_solved.txt" --robot "$ROBOT" \
@@ -104,10 +120,10 @@ for SET in $SETS; do
         sed -n '1,4p' "$REP/${SET}_support.txt"
         say "8 the training list"
         uv run python tools/train_stems.py "$STEMS" "$OUT" --contact "$REP/${SET}_contact.csv" \
-            --support "$REP/${SET}_support.csv" > "$RUN/stems_${SET}_train.txt"
+            --support "$REP/${SET}_support.csv" ${POSE[@]+"${POSE[@]}"} > "$RUN/stems_${SET}_train.txt"
     else
-        say "8 the training list (a floor list keeps every solved clip)"
-        cp "$REP/${SET}_solved.txt" "$RUN/stems_${SET}_train.txt"
+        say "8 the training list (a floor list keeps every solved clip that passes the pose check)"
+        uv run python tools/train_stems.py "$STEMS" "$OUT" ${POSE[@]+"${POSE[@]}"} > "$RUN/stems_${SET}_train.txt"
     fi
 
     say "9 left against right"
