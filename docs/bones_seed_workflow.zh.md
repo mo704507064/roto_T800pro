@@ -136,10 +136,13 @@ MimicLite 读 any4hdmi 格式：一个 `manifest.json` 加每段一个只含 `qp
 
 ```
 R=runs/g1
+G1_XML=~/g1_xmls/g1-mode_13_15.xml
 uv run python tools/to_any4hdmi.py $R/out_main_grounded $R/any4hdmi_main $R/stems_main_train.txt \
     --name roto_g1 --robot assets/g1_lower --mjcf hf://elijahgalahad/g1_xmls@main/g1-mode_13_15.xml \
-    --target-mjcf <MimicLite 的 G1 模型文件的本地路径>
+    --target-mjcf $G1_XML
 ```
+
+`G1_XML` 是 MimicLite 的 G1 模型文件在本机的位置（上面的路径是示例，按实际下载位置改）。
 
 `--mjcf` 是训练时加载的机器人模型。`--target-mjcf` 给出这个模型的本地副本，工具先核对两边关节的名字和顺序
 （不一致就停下），再统计有多少帧超出对方的关节范围。roto 的 G1 和 any4hdmi 的 G1 关节名、顺序相同（29 个）。
