@@ -23,9 +23,11 @@ clip show in the robot trajectory itself, whatever their name and metadata say:
 Per clip it writes, with --csv: the longest run without a foot down (``air_s``), the longest floating run
 (``float_s``) and the median height of the lowest foot vertex in the floating frames (``float_cm``), the longest
 floating run at HIGH_Z or more (``high_s``), the median height of the lowest foot vertex over the frames that carry
-load (``low_med_mm``: how high the clip stands above the ground), the longest run and the fraction of frames with
-other contact (``other_s``, ``other_frac``), the body most often lowest in those frames, and the lowest root
-height. It prints the counts over thresholds and four tables of the --top motions (default 40): by their clips
+load (``low_med_mm``: how high the clip stands above the ground), the fraction of the frames with a foot down in
+which exactly one foot is down and the longest run of such frames (``single_frac``, ``single_s``: a clip on one
+leg), the longest run and the fraction of frames with other contact (``other_s``, ``other_frac``), the body most
+often lowest in those frames, and the lowest root height. It prints the counts over thresholds and four tables
+of the --top motions (default 40): by their clips
 that float HIGH_Z up for FLOAT_RUN or longer, by their clips that float FLOAT_RUN or longer at any height, by their
 clips with other contact of OTHER_RUN or longer, and by their median ``other_s``; the first three count clips, so
 one take of a motion that differs from the rest shows. Run it from the checkout.
@@ -78,6 +80,7 @@ def check(stem: str) -> dict | None:
     body, local, foot, skip, names = CTX["body"], CTX["local"], CTX["foot"], CTX["skip"], CTX["names"]
     com_z = np.zeros(len(q))
     foot_z, other_z = np.zeros(len(q)), np.zeros(len(q))
+    feet_down = np.zeros(len(q), dtype=int)
     other_body = np.zeros(len(q), dtype=int)
     for t in range(len(q)):
         data.qpos[:] = q[t]
@@ -87,6 +90,7 @@ def check(stem: str) -> dict | None:
         up = data.xmat.reshape(-1, 3, 3)[body, 2, :]                 # the world z row of each sample's body
         z = data.xpos[body, 2] + np.einsum("ij,ij->i", local, up)
         foot_z[t] = z[foot].min()
+        feet_down[t] = sum(z[side].min() <= CONTACT_Z for side in CTX["sides"])
         rest = np.where(skip, np.inf, z)
         i = int(rest.argmin())
         other_z[t], other_body[t] = rest[i], body[i]
@@ -105,6 +109,8 @@ def check(stem: str) -> dict | None:
             "float_cm": round(float(np.median(foot_z[floating]) * 100), 1) if floating.any() else 0.0,
             "high_s": round(longest(floating & (foot_z >= HIGH_Z)) / fps, 3),
             "low_med_mm": round(float(np.median(foot_z[loaded]) * 1000), 1) if loaded.any() else 0.0,
+            "single_frac": round(float((feet_down == 1).sum() / max(1, (feet_down >= 1).sum())), 4),
+            "single_s": round(longest(feet_down == 1) / fps, 3),
             "other_s": round(longest(other) / fps, 3),
             "other_frac": round(float(other.mean()), 4), "other_body": names[low[0][0]] if low else "",
             "root_min": round(float(q[:, 2].min()), 3)}
@@ -136,6 +142,7 @@ def main() -> None:
     by_foot = stand - stand.min() < NEAR_FOOT * float(np.ptp(stand))
     CTX.update(out=args.out, model=model, data=data, root=int(model.jnt_bodyid[0]), body=body, local=local,
                foot=np.isin(body, list(group)), skip=np.isin(body, list(group)) | by_foot,
+               sides=[np.isin(body, [b, int(model.body_parentid[b])]) for b in feet],
                names={b: model.body(b).name for b in range(model.nbody)})
     stems = [ln.strip() for ln in args.stems.read_text().splitlines() if ln.strip()]
     rows, t0 = [], time.monotonic()

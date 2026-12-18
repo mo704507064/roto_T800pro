@@ -147,6 +147,36 @@ uv run python tools/to_any4hdmi.py $R/out_main_grounded $R/any4hdmi_main $R/stem
 `--mjcf` 是训练时加载的机器人模型。`--target-mjcf` 给出这个模型的本地副本，工具先核对两边关节的名字和顺序
 （不一致就停下），再统计有多少帧超出对方的关节范围。roto 的 G1 和 any4hdmi 的 G1 关节名、顺序相同（29 个）。
 
+## 五之三、打包 MimicLite 的 G1 完整训练数据
+
+MimicLite 的 G1 正式配置（`cfg/task/motion/g1/mixture.yaml`）混合了十项数据，其中 BONES-SEED 占两项
+（整份 0.3，单腿平衡子集 0.1），其余八项是它公开在 Hugging Face 上的 G1 数据集。下面一条命令把八项公开数据下载
+到本地，把 BONES-SEED 换成 roto 的结果，并生成对应的训练配置：
+
+```
+tools/package_mimiclite_g1.sh g1 ~/mimiclite_g1_roto
+```
+
+先设好访问 Hugging Face 的代理。产物：
+
+```
+~/mimiclite_g1_roto/
+  datasets/roto_bones_seed/   roto 的 BONES-SEED，含 views/strict_one_leg.txt
+  datasets/lafan/ 100style/ ground-motions/ amass-hard/ extreme-motions/ extreme-demo/
+           high-dynamic-sequences/ real-pico/
+  g1_xmls/                    MimicLite 的 G1 模型
+  mixture_roto.yaml           训练配置，里面是本机绝对路径
+  PACKAGE.md                  每项的权重、段数、时长，以及缺了哪些
+```
+
+- 单腿子集 `strict_one_leg` 是按我们自己的定义生成的（有脚着地的帧里九成以上只有一只脚着地，且连续 1 秒以上）。
+  MimicLite 原来那份子集的生成方法没有公开，所以这是替代品，不是同一份清单。
+- 下不下来的数据集会在 `PACKAGE.md` 里标出，并在配置里注释掉；训练时权重会在剩下的项之间重新归一。
+- 配置里写的是绝对路径，整个目录搬到别处后要重跑 `tools/mimiclite_mixture.py` 重新生成。
+- 加 `TAR=1` 会在最后打一个 `.tar` 包。
+- 用法：把 `mixture_roto.yaml` 复制到训练框架的 `projects/mimic-lite/cfg/task/motion/g1/`，训练时选
+  `task/motion=g1/mixture_roto`。
+
 ## 六、人工检查
 
 规则筛不出元数据没记录的支撑。每种动作渲染最可疑的一段，在网页上过一遍：
