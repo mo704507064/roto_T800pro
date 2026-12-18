@@ -182,6 +182,20 @@ tools/package_mimiclite_g1.sh g1 ~/mimiclite_g1_roto
 - 用法：把 `mixture_roto.yaml` 复制到训练框架的 `projects/mimic-lite/cfg/task/motion/g1/`，训练时选
   `task/motion=g1/mixture_roto`。
 
+### 不训练，先检查数据
+
+`tools/check_any4hdmi.py` 只读文件，不启动训练。它需要 numpy，有 mujoco 和模型文件时多查关节范围和高度。包搬到
+训练机器后，用训练环境的 Python 运行（仓库不在那台机器上时，单独取这一个文件即可）：
+
+```
+uv --project venv/mjlab run python check_any4hdmi.py ~/mimiclite_g1_roto
+```
+
+每个数据集一行：清单里的段数和实际文件数、帧率、关节名是否和第一个数据集相同、抽查的段里读不出或形状不对的
+个数、根四元数的模长误差、根高度、根的水平速度、超出关节范围的帧的比例、最低的身体原点高度、估计的总时长。
+同一个机器人的数据集逐行对比：哪一行的根高度、最低点高度或速度明显偏离其他行，就说明单位、坐标系或模型不一致。
+视图文件里指向不存在文件的行也会列出。
+
 ## 六、人工检查
 
 规则筛不出元数据没记录的支撑。每种动作渲染最可疑的一段，在网页上过一遍：
