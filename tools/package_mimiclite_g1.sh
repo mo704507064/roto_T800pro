@@ -8,7 +8,7 @@
 # any `hf download`. It can be started again: finished downloads are not fetched twice.
 #
 # Environment: ROBOT, the asset directory the run was solved on [assets/g1_lower]; WORKERS [the cores less 8];
-# TAR=1 to write PKG.tar beside PKG at the end.
+# TAR=1 to write PKG.tar and its sha256 beside PKG at the end, to move the package to another machine.
 #
 # Steps:
 #     1  the G1 model of MimicLite (elijahgalahad/g1_xmls), into PKG/g1_xmls
@@ -107,6 +107,7 @@ done
 [ -z "${MISSED:-}" ] || echo "  what the downloader printed: $LOG"
 
 say "5 the view, the configuration and the summary"
+cp tools/mimiclite_mixture.py "$PKG/"    # needs Python alone: writes the configuration again where the package is moved to
 uv run python tools/mimiclite_mixture.py "$PKG" --contact "$R/reports/main_contact.csv"
 echo
 du -sh "$PKG"/datasets/* 2> /dev/null | sed 's/^/  /'
@@ -115,5 +116,7 @@ if [ "${TAR:-0}" = 1 ]; then
     say "the archive"
     tar -cf "$PKG.tar" -C "$(dirname "$PKG")" "$(basename "$PKG")"
     ls -la "$PKG.tar"
+    sha256sum "$PKG.tar" | tee "$PKG.tar.sha256"
+    echo "on the other machine: tar -xf $(basename "$PKG").tar, then python3 $(basename "$PKG")/mimiclite_mixture.py $(basename "$PKG")"
 fi
 say "done: $PKG"

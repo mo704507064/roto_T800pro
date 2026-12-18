@@ -175,8 +175,10 @@ tools/package_mimiclite_g1.sh g1 ~/mimiclite_g1_roto
 - 下载失败时，脚本会打印下载工具给出的最后一行原因，完整输出在 `download.log`。脚本开头会打印用的是哪个下载工具、
   代理是什么。没有 `hf` 命令时，它用 `uv` 临时取一个。
 - 脚本可以重跑：已经转换好的 roto 数据和已经下好的数据集不会重做，只补缺的。
-- 配置里写的是绝对路径，整个目录搬到别处后要重跑 `tools/mimiclite_mixture.py` 重新生成。
-- 加 `TAR=1` 会在最后打一个 `.tar` 包。
+- 配置里写的是绝对路径。整个目录搬到别处或别的机器后，在包目录里执行 `python3 mimiclite_mixture.py .` 重新生成；
+  这个工具已经复制在包里，只需要 Python，不需要本仓库。
+- 加 `TAR=1` 会在最后打一个 `.tar` 包并写出它的 sha256，用来搬到训练机器。到了那边先核对 sha256，解包，再执行
+  上一条重新生成配置。
 - 用法：把 `mixture_roto.yaml` 复制到训练框架的 `projects/mimic-lite/cfg/task/motion/g1/`，训练时选
   `task/motion=g1/mixture_roto`。
 

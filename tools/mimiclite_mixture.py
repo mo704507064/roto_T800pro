@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Finish a package of G1 training data for MimicLite in which roto's BONES-SEED clips replace the `sonic` dataset.
 
-    mimiclite_mixture.py PKG --contact CSV [--single-frac F] [--single-s S]
+    mimiclite_mixture.py PKG [--contact CSV] [--single-frac F] [--single-s S]
 
 PKG is the package directory that tools/package_mimiclite_g1.sh fills:
 
@@ -13,7 +13,11 @@ dataset with a weight of 0.3 and its view `views/strict_one_leg.txt` with a weig
 that wrote that view are not public, so this tool writes its own view of the roto dataset from CSV, the table of
 contact_check.py: the clips in which exactly one foot is down in at least --single-frac of the frames that have a
 foot down (default 0.9) and for a run of at least --single-s seconds (default 1.0). It is a stand-in with the same
-purpose, balance on one leg, and not the same clip list.
+purpose, balance on one leg, and not the same clip list. Without --contact the view that is already in PKG is kept:
+that is the call after PKG has been moved, to another directory or another machine, because mixture_roto.yaml holds
+absolute paths. The tool needs Python alone, and package_mimiclite_g1.sh puts a copy of it in PKG:
+
+    python3 PKG/mimiclite_mixture.py PKG
 
 It writes
 
@@ -50,7 +54,7 @@ ENTRIES = [
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("pkg", type=Path)
-    ap.add_argument("--contact", type=Path, required=True, help="the table of contact_check.py --csv")
+    ap.add_argument("--contact", type=Path, help="the table of contact_check.py --csv; without it the view is kept")
     ap.add_argument("--single-frac", type=float, default=0.9)
     ap.add_argument("--single-s", type=float, default=1.0)
     args = ap.parse_args()
@@ -59,19 +63,28 @@ def main() -> None:
     if not (roto / "manifest.json").is_file():
         raise SystemExit(f"no {roto}/manifest.json: run to_any4hdmi.py first")
 
-    with args.contact.open(newline="") as f:
-        rows = list(csv.DictReader(f))
-    if "single_frac" not in rows[0]:
-        raise SystemExit(f"{args.contact} has no single_frac column: run contact_check.py of this checkout again")
-    view = []
-    for r in rows:
-        day, key = r["stem"].split("__", 1)
-        name = f"{day}/{key}.npz"
-        if (float(r["single_frac"]) >= args.single_frac and float(r["single_s"]) >= args.single_s
-                and (roto / "motions" / name).is_file()):
-            view.append(name)
-    (roto / "views").mkdir(exist_ok=True)
-    (roto / "views" / "strict_one_leg.txt").write_text("".join(n + "\n" for n in view))
+    view_file, rule_file = roto / "views" / "strict_one_leg.txt", roto / "views" / "strict_one_leg.json"
+    if args.contact is None:
+        if not view_file.is_file():
+            raise SystemExit(f"no {view_file}: give --contact, the table of contact_check.py --csv")
+        view = [ln.strip() for ln in view_file.read_text().splitlines() if ln.strip()]
+        rule = json.loads(rule_file.read_text()) if rule_file.is_file() else {}
+    else:
+        with args.contact.open(newline="") as f:
+            rows = list(csv.DictReader(f))
+        if "single_frac" not in rows[0]:
+            raise SystemExit(f"{args.contact} has no single_frac column: run contact_check.py of this checkout again")
+        view = []
+        for r in rows:
+            day, key = r["stem"].split("__", 1)
+            name = f"{day}/{key}.npz"
+            if (float(r["single_frac"]) >= args.single_frac and float(r["single_s"]) >= args.single_s
+                    and (roto / "motions" / name).is_file()):
+                view.append(name)
+        rule = {"single_frac": args.single_frac, "single_s": args.single_s}
+        view_file.parent.mkdir(exist_ok=True)
+        view_file.write_text("".join(n + "\n" for n in view))
+        rule_file.write_text(json.dumps(rule) + "\n")
 
     lines = ["# @package task.command", "",
              "# MimicLite's g1/mixture.yaml with local copies of its public datasets and roto's BONES-SEED clips",
@@ -117,9 +130,11 @@ def main() -> None:
            "| entry | directory under datasets/ | weight | clips | hours | state |", "|---|---|---|---|---|---|"]
     out += [f"| {n} | {f} | {w} | {c} | {h} | {s} |" for n, f, w, c, h, s in table]
     out += ["", f"Weights of the entries present: {weight_ok:.3f} of 1.",
-            f"`sonic_strict_one_leg` is this package's own view: {len(view)} clips on one foot in at least "
-            f"{args.single_frac:g} of their frames with a foot down and for {args.single_s:g} s or longer. The view "
-            "of MimicLite is not public.",
+            f"`sonic_strict_one_leg` is this package's own view: {len(view)} clips on one foot"
+            + (f" in at least {rule['single_frac']:g} of their frames with a foot down and for {rule['single_s']:g} s "
+               "or longer" if rule else "") + ". The view of MimicLite is not public.",
+            f"mixture_roto.yaml holds absolute paths and was written for {pkg}. After the package has been moved, "
+            "write it again: `python3 mimiclite_mixture.py .` in the package directory.",
             "BONES-SEED is licensed by its provider: this package is for the holder's own training, not for "
             "redistribution."]
     if missing:
