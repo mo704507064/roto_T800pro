@@ -172,6 +172,9 @@ tools/package_mimiclite_g1.sh g1 ~/mimiclite_g1_roto
 - 单腿子集 `strict_one_leg` 是按我们自己的定义生成的（有脚着地的帧里九成以上只有一只脚着地，且连续 1 秒以上）。
   MimicLite 原来那份子集的生成方法没有公开，所以这是替代品，不是同一份清单。
 - 下不下来的数据集会在 `PACKAGE.md` 里标出，并在配置里注释掉；训练时权重会在剩下的项之间重新归一。
+- 下载失败时，脚本会打印下载工具给出的最后一行原因，完整输出在 `download.log`。脚本开头会打印用的是哪个下载工具、
+  代理是什么。没有 `hf` 命令时，它用 `uv` 临时取一个。
+- 脚本可以重跑：已经转换好的 roto 数据和已经下好的数据集不会重做，只补缺的。
 - 配置里写的是绝对路径，整个目录搬到别处后要重跑 `tools/mimiclite_mixture.py` 重新生成。
 - 加 `TAR=1` 会在最后打一个 `.tar` 包。
 - 用法：把 `mixture_roto.yaml` 复制到训练框架的 `projects/mimic-lite/cfg/task/motion/g1/`，训练时选

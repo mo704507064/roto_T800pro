@@ -18,7 +18,9 @@
 #     4  the eight public G1 datasets of the mixture, from Hugging Face, into PKG/datasets/
 #     5  mimiclite_mixture.py: the one-leg view, PKG/mixture_roto.yaml and PKG/PACKAGE.md
 #
-# A dataset that cannot be downloaded is reported and left out of mixture_roto.yaml; the script goes on.
+# A dataset that cannot be downloaded is reported with the downloader's last line (all of its output is in
+# PKG/download.log) and left out of mixture_roto.yaml; the script goes on. Started again, it fetches only what is
+# missing and does not write the clips of step 3 a second time.
 set -euo pipefail
 RUN=${1:-g1}
 PKG=${2:-$HOME/mimiclite_g1_roto}
@@ -29,25 +31,38 @@ unset PYTHONPATH
 for f in "$R/out_main_grounded" "$R/stems_main_train.txt" "$R/reports/main_solved.txt"; do
     [ -e "$f" ] || { echo "no $f: run tools/bones_seed_pipeline.sh $ROBOT $RUN first"; exit 1; }
 done
-HF=$(command -v hf || command -v huggingface-cli || true)
 say() { printf '\n== %s  %s\n' "$(date +%H:%M:%S)" "$*"; }
-[ -n "$HF" ] || echo "no hf command (pip install huggingface_hub): nothing will be downloaded"
-fetch() {    # fetch REPO TYPE DIR: three tries
+mkdir -p "$PKG/datasets"
+LOG=$PKG/download.log
+: > "$LOG"
+# The downloader: the hf command, the older huggingface-cli, or the one uv fetches with huggingface_hub.
+if command -v hf > /dev/null; then
+    HF=(hf)
+elif command -v huggingface-cli > /dev/null; then
+    HF=(huggingface-cli)
+elif command -v uv > /dev/null; then
+    HF=(uv run --quiet --no-project --with huggingface_hub hf)
+else
+    HF=()
+    echo "no hf command and no uv: nothing will be downloaded"
+fi
+echo "downloader: ${HF[*]:-none}; proxy: ${https_proxy:-${HTTPS_PROXY:-none}}; endpoint: ${HF_ENDPOINT:-huggingface.co}"
+fetch() {    # fetch REPO TYPE DIR: three tries; what the downloader printed goes to $LOG, its last line is shown
     local i
-    [ -n "$HF" ] || return 1
+    [ ${#HF[@]} -gt 0 ] || return 1
     for i in 1 2 3; do
-        "$HF" download "$1" --repo-type "$2" --local-dir "$3" > /dev/null && return 0
-        echo "  try $i of $1 failed"
+        echo "## $1 ($2), try $i" >> "$LOG"
+        "${HF[@]}" download "$1" --repo-type "$2" --local-dir "$3" >> "$LOG" 2>&1 && return 0
+        echo "  try $i of $1 ($2) failed: $(grep -v '^[[:space:]]*$' "$LOG" | tail -1 | cut -c1-200)"
         sleep 5
     done
     return 1
 }
-mkdir -p "$PKG/datasets"
 
 say "1 the G1 model of MimicLite"
 XML=$PKG/g1_xmls/g1-mode_13_15.xml
 if [ ! -f "$XML" ]; then
-    fetch elijahgalahad/g1_xmls dataset "$PKG/g1_xmls" || fetch elijahgalahad/g1_xmls model "$PKG/g1_xmls" || true
+    fetch elijahgalahad/g1_xmls model "$PKG/g1_xmls" || fetch elijahgalahad/g1_xmls dataset "$PKG/g1_xmls" || true
 fi
 TARGET=()
 if [ -f "$XML" ]; then
@@ -65,9 +80,18 @@ fi
 sed -n '1p' "$R/reports/main_contact.txt"
 
 say "3 roto's BONES-SEED clips as an any4hdmi dataset"
-uv run python tools/to_any4hdmi.py "$R/out_main_grounded" "$PKG/datasets/roto_bones_seed" "$R/stems_main_train.txt" \
-    --name roto_bones_seed --robot "$ROBOT" --mjcf hf://elijahgalahad/g1_xmls@main/g1-mode_13_15.xml \
-    --workers "$WORKERS" ${TARGET[@]+"${TARGET[@]}"} | tee "$PKG/roto_bones_seed_conversion.txt"
+# Not written again when the dataset holds every clip of the list and, with the model at hand, was checked against it.
+DS=$PKG/datasets/roto_bones_seed
+N=$(grep -c . "$R/stems_main_train.txt")
+if grep -q "\"num_motions\": $N," "$DS/manifest.json" 2> /dev/null &&
+    { [ ! -f "$XML" ] || grep -q "frames outside the joint ranges" "$PKG/roto_bones_seed_conversion.txt" 2> /dev/null; }; then
+    echo "present: $N clips"
+    cat "$PKG/roto_bones_seed_conversion.txt" 2> /dev/null || true
+else
+    uv run python tools/to_any4hdmi.py "$R/out_main_grounded" "$DS" "$R/stems_main_train.txt" \
+        --name roto_bones_seed --robot "$ROBOT" --mjcf hf://elijahgalahad/g1_xmls@main/g1-mode_13_15.xml \
+        --workers "$WORKERS" ${TARGET[@]+"${TARGET[@]}"} | tee "$PKG/roto_bones_seed_conversion.txt"
+fi
 
 say "4 the public G1 datasets of the mixture"
 for D in lafan 100style ground-motions amass-hard extreme-motions extreme-demo high-dynamic-sequences real-pico; do
@@ -77,8 +101,10 @@ for D in lafan 100style ground-motions amass-hard extreme-motions extreme-demo h
         echo "  $D: downloaded"
     else
         echo "  $D: NOT downloaded"
+        MISSED=1
     fi
 done
+[ -z "${MISSED:-}" ] || echo "  what the downloader printed: $LOG"
 
 say "5 the view, the configuration and the summary"
 uv run python tools/mimiclite_mixture.py "$PKG" --contact "$R/reports/main_contact.csv"
