@@ -207,6 +207,8 @@ uv --project venv/mjlab run python joint_range_any4hdmi.py ~/mimiclite_g1_roto
 ```
 
 默认给髋俯仰和肩偏航各出一张表，`--joints` 用正则换成别的关节。只有几段动作的小数据集，结论不可靠。
+`--outside "hip_pitch:-90:999"` 这样的参数（可以给多个）统计每个数据集里超出某个区间的帧和段各有多少；
+超出的段不多于 20 个时会列出文件名，用来找个别异常的片段。
 
 ## 六、人工检查
 

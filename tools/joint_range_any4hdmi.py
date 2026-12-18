@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """How far does each joint go in any4hdmi motion datasets, and do frames pile up at an extreme?
 
-    joint_range_any4hdmi.py PATH... [--joints REGEX] [--mjcf XML] [--near DEG] [--flag SHARE] [--workers N]
+    joint_range_any4hdmi.py PATH... [--joints REGEX] [--outside REGEX:LO:HI ...] [--mjcf XML] [--near DEG]
+                            [--flag SHARE] [--workers N]
 
 PATH is a dataset directory (it holds manifest.json) or a package of tools/package_mimiclite_g1.sh (it holds
 datasets/): then every dataset in it is read, with PKG/g1_xmls/g1-mode_13_15.xml as the model unless --mjcf names
@@ -23,6 +24,13 @@ and after the tables, for all joints: every joint and side of a dataset where fr
 next band of the same width. These are the candidates for a limit that the data was cut at. A joint that rests at its
 extreme in the motions themselves (a straight knee) shows the same mark, so compare with the model's range and with
 the other datasets. A joint that hardly moves in a dataset is left out.
+
+--outside REGEX:LO:HI (may be given several times) asks how much of each dataset lies beyond an interval, for example
+beyond the narrowed limits found above: for every joint that REGEX matches, the share of frames and the clips with
+an angle below LO or above HI, by more than --near degrees so that frames cut at LO or HI are not counted. When no
+more than 20 clips of a dataset are beyond a side, their names are printed.
+
+    --outside "hip_pitch:-90:999" --outside "left_shoulder_yaw:-80.2:114.6" --outside "right_shoulder_yaw:-114.6:80.2"
 
 Angles are binned to 0.25 degrees, so the shares are good to that resolution.
 """
@@ -54,7 +62,7 @@ def batch(args):
     files, nq = args
     hist = np.zeros((nq - 7, NB), dtype=np.int64)
     lo, hi = np.full(nq - 7, np.inf), np.full(nq - 7, -np.inf)
-    clip_lo, clip_hi, frames = [], [], 0
+    clip_lo, clip_hi, frames, names = [], [], 0, []
     for f in files:
         try:
             q = np.degrees(np.load(f)["qpos"][:, 7:].astype(np.float64))
@@ -63,6 +71,7 @@ def batch(args):
         if q.ndim != 2 or q.shape[1] != nq - 7 or not len(q) or not np.isfinite(q).all():
             continue
         frames += len(q)
+        names.append(f.parent.name + "/" + f.name)
         clip_lo.append(q.min(axis=0))
         clip_hi.append(q.max(axis=0))
         idx = np.clip(((q + SPAN) / BIN).astype(np.int64), 0, NB - 1)
@@ -73,7 +82,7 @@ def batch(args):
         lo, hi = clip_lo.min(axis=0), clip_hi.max(axis=0)
     else:
         clip_lo = clip_hi = np.zeros((0, nq - 7))
-    return hist, lo, hi, clip_lo, clip_hi, frames
+    return hist, lo, hi, clip_lo, clip_hi, frames, names
 
 
 def read(root: Path, workers: int) -> dict:
@@ -83,9 +92,10 @@ def read(root: Path, workers: int) -> dict:
     jobs = [(files[i:i + 400], nq) for i in range(0, len(files), 400)]
     hist = np.zeros((nq - 7, NB), dtype=np.int64)
     lo, hi = np.full(nq - 7, np.inf), np.full(nq - 7, -np.inf)
-    clip_lo, clip_hi, frames = [], [], 0
+    clip_lo, clip_hi, frames, names = [], [], 0, []
     with multiprocessing.get_context("fork").Pool(min(workers, max(1, len(jobs)))) as pool:
-        for k, (h, a, b, cl, ch, n) in enumerate(pool.imap(batch, jobs)):
+        for k, (h, a, b, cl, ch, n, nm) in enumerate(pool.imap(batch, jobs)):
+            names += nm
             hist += h
             lo, hi = np.minimum(lo, a), np.maximum(hi, b)
             clip_lo.append(cl)
@@ -95,7 +105,7 @@ def read(root: Path, workers: int) -> dict:
                 done = min((k + 1) * 400, len(files))
                 print(f"  {root.name}: {done}/{len(files)} clips", file=sys.stderr, flush=True)
     return {"name": root.name, "joints": m["qpos_names"][7:], "hist": hist, "lo": lo, "hi": hi, "frames": frames,
-            "clip_lo": np.concatenate(clip_lo), "clip_hi": np.concatenate(clip_hi)}
+            "clip_lo": np.concatenate(clip_lo), "clip_hi": np.concatenate(clip_hi), "names": names}
 
 
 def model_ranges(mjcf: Path | None) -> dict[str, tuple[float, float]]:
@@ -115,6 +125,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("paths", type=Path, nargs="+")
     ap.add_argument("--joints", default="hip_pitch|shoulder_yaw", help="regex: the joints that get a table")
+    ap.add_argument("--outside", action="append", default=[], metavar="REGEX:LO:HI",
+                    help="count frames and clips below LO or above HI degrees for the joints REGEX matches")
     ap.add_argument("--mjcf", type=Path, help="the model of the datasets, for its joint ranges")
     ap.add_argument("--near", type=float, default=0.5, help="degrees from an extreme that count as at it")
     ap.add_argument("--flag", type=float, default=0.05, help="percent of frames at an extreme that is listed")
@@ -162,6 +174,29 @@ def main() -> None:
             (a, ca, _), (b, cb, _) = share(d, j, "min"), share(d, j, "max")
             print(f"{d['name'].ljust(width)}  {d['lo'][j]:8.1f}  {a:7.3f} %  {ca:6d}  {d['hi'][j]:8.1f}  {b:7.3f} %  "
                   f"{cb:6d}")
+    for spec in args.outside:
+        pattern, lo_s, hi_s = spec.rsplit(":", 2)
+        lo_deg, hi_deg = float(lo_s), float(hi_s)
+        for joint in [j for j in sets[0]["joints"] if re.search(pattern, j)]:
+            print(f"\n{joint}   beyond {lo_deg:g} to {hi_deg:g} by more than {args.near:g} deg")
+            print(f"{'dataset'.ljust(width)}  {'below':>9}  {'clips':>6}  {'above':>9}  {'clips':>6}")
+            listed = []
+            for d in sets:
+                if joint not in d["joints"]:
+                    continue
+                j = d["joints"].index(joint)
+                k_lo = int(np.clip(np.floor((lo_deg - args.near + SPAN) / BIN), 0, NB))
+                k_hi = int(np.clip(np.ceil((hi_deg + args.near + SPAN) / BIN), 0, NB))
+                below, above = d["hist"][j, :k_lo].sum(), d["hist"][j, k_hi:].sum()
+                c_lo = np.flatnonzero(d["clip_lo"][:, j] < lo_deg - args.near)
+                c_hi = np.flatnonzero(d["clip_hi"][:, j] > hi_deg + args.near)
+                print(f"{d['name'].ljust(width)}  {100.0 * below / d['frames']:7.3f} %  {len(c_lo):6d}  "
+                      f"{100.0 * above / d['frames']:7.3f} %  {len(c_hi):6d}")
+                for side, c, ext in (("below", c_lo, d["clip_lo"]), ("above", c_hi, d["clip_hi"])):
+                    if 0 < len(c) <= 20:
+                        listed += [f"  {d['name']} {side}: {d['names'][i]} ({ext[i, j]:.1f})" for i in c]
+            if listed:
+                print("\n".join(listed))
     print(f"\nall joints: extremes where frames pile up (at least {args.flag:g} % of the frames, and at least 3 times "
           "the next band)")
     for d in sets:
