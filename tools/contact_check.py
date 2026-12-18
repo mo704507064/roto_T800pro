@@ -14,9 +14,11 @@ clip show in the robot trajectory itself, whatever their name and metadata say:
   the ground but not down on it, so a robot can also hover a few centimetres up, most where raised arms pull it
   towards targets above its reach.
 - other contact: a body that is no foot lies on the ground: a knee, a hand, the pelvis. A frame has it when a floor
-  sample of retarget_slots.npz on a body outside the foot group (the foot bodies and their parent links) is at most
-  OTHER_Z above the ground. A hand that picks something up from the floor does so for a moment; a kneeling or
-  sitting body for seconds.
+  sample of retarget_slots.npz is at most OTHER_Z above the ground, on a body outside the foot group (the foot
+  bodies and their parent links) and, in the bind pose, at least NEAR_FOOT of the robot's height above the ground:
+  the lower end of a shank hangs a few centimetres over the ground of a standing robot (3.8 cm on the G1) and is
+  no knee. A hand that picks something up from the floor does so for a moment; a kneeling or sitting body for
+  seconds.
 
 Per clip it writes, with --csv: the longest run without a foot down (``air_s``), the longest floating run
 (``float_s``) and the median height of the lowest foot vertex in the floating frames (``float_cm``), the longest
@@ -47,6 +49,7 @@ import roto
 G = 9.81
 CONTACT_Z = 0.02     # m, a foot with a hull vertex at most this above the ground is down
 OTHER_Z = 0.03       # m, a body outside the foot group with a floor sample at most this above the ground rests on it
+NEAR_FOOT = 0.08     # of the robot's height: a sample lower than this in the bind pose is by the foot, not a knee
 FLOAT_LOAD = 0.5     # of g: a frame without a foot down and at least this vertical load floats
 FLOAT_RUN = 0.4      # s, a floating run of this length counts in the tables
 HIGH_Z = 0.10        # m, a floating foot at least this high stands on something, not in a hover
@@ -72,7 +75,7 @@ def check(stem: str) -> dict | None:
     if len(q) < 5:
         return None
     model, data = CTX["model"], CTX["data"]
-    body, local, foot, names = CTX["body"], CTX["local"], CTX["foot"], CTX["names"]
+    body, local, foot, skip, names = CTX["body"], CTX["local"], CTX["foot"], CTX["skip"], CTX["names"]
     com_z = np.zeros(len(q))
     foot_z, other_z = np.zeros(len(q)), np.zeros(len(q))
     other_body = np.zeros(len(q), dtype=int)
@@ -84,7 +87,7 @@ def check(stem: str) -> dict | None:
         up = data.xmat.reshape(-1, 3, 3)[body, 2, :]                 # the world z row of each sample's body
         z = data.xpos[body, 2] + np.einsum("ij,ij->i", local, up)
         foot_z[t] = z[foot].min()
-        rest = np.where(foot, np.inf, z)
+        rest = np.where(skip, np.inf, z)
         i = int(rest.argmin())
         other_z[t], other_body[t] = rest[i], body[i]
     pad = np.pad(com_z, 1, mode="edge")
@@ -122,8 +125,17 @@ def main() -> None:
     feet = [model.body(str(n)).id for n in robot.slots["foot_body_names"]]
     group = set(feet) | {int(model.body_parentid[b]) for b in feet}
     body = np.array([model.body(n).id for n in sample_names])
-    CTX.update(out=args.out, model=model, data=mujoco.MjData(model), root=int(model.jnt_bodyid[0]), body=body,
-               local=np.asarray(robot.slots["floor_local_pos"], dtype=np.float64), foot=np.isin(body, list(group)),
+    local = np.asarray(robot.slots["floor_local_pos"], dtype=np.float64)
+    data = mujoco.MjData(model)
+    data.qpos[:3] = robot.slots["bind_root_pos"]                      # the bind pose: the robot stands
+    data.qpos[3:7] = robot.slots["bind_root_quat"]
+    for name, angle in zip(robot.slots["bind_joint_names"], robot.slots["bind_joint_qpos"], strict=True):
+        data.qpos[model.jnt_qposadr[model.joint(str(name)).id]] = angle
+    mujoco.mj_kinematics(model, data)
+    stand = data.xpos[body, 2] + np.einsum("ij,ij->i", local, data.xmat.reshape(-1, 3, 3)[body, 2, :])
+    by_foot = stand - stand.min() < NEAR_FOOT * float(np.ptp(stand))
+    CTX.update(out=args.out, model=model, data=data, root=int(model.jnt_bodyid[0]), body=body, local=local,
+               foot=np.isin(body, list(group)), skip=np.isin(body, list(group)) | by_foot,
                names={b: model.body(b).name for b in range(model.nbody)})
     stems = [ln.strip() for ln in args.stems.read_text().splitlines() if ln.strip()]
     rows, t0 = [], time.monotonic()
@@ -136,7 +148,8 @@ def main() -> None:
     if not rows:
         raise SystemExit("no clip read")
     print(f"{len(rows)} clips of {len(stems)} stems; foot group: "
-          + ", ".join(sorted(model.body(b).name for b in group)))
+          + ", ".join(sorted(model.body(b).name for b in group))
+          + f"; {int((by_foot & ~np.isin(body, list(group))).sum())} samples of other bodies by the foot left out")
     for key in ("air_s", "float_s", "high_s", "low_med_mm", "other_s", "other_frac"):
         v = np.array([r[key] for r in rows])
         qs = np.percentile(v, [50, 90, 99, 99.9])
