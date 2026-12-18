@@ -130,6 +130,20 @@ runs/<名字>/
 
 每个 `.npz` 里是 30 帧每秒的 `qpos`（根位置、根四元数、各关节角）和 `joint_names`。
 
+## 五之二、转成 MimicLite 的训练格式
+
+MimicLite 读 any4hdmi 格式：一个 `manifest.json` 加每段一个只含 `qpos` 的 `.npz`。
+
+```
+R=runs/g1
+uv run python tools/to_any4hdmi.py $R/out_main_grounded $R/any4hdmi_main $R/stems_main_train.txt \
+    --name roto_g1 --robot assets/g1_lower --mjcf hf://elijahgalahad/g1_xmls@main/g1-mode_13_15.xml \
+    --target-mjcf <MimicLite 的 G1 模型文件的本地路径>
+```
+
+`--mjcf` 是训练时加载的机器人模型。`--target-mjcf` 给出这个模型的本地副本，工具先核对两边关节的名字和顺序
+（不一致就停下），再统计有多少帧超出对方的关节范围。roto 的 G1 和 any4hdmi 的 G1 关节名、顺序相同（29 个）。
+
 ## 六、人工检查
 
 规则筛不出元数据没记录的支撑。每种动作渲染最可疑的一段，在网页上过一遍：

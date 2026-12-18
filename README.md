@@ -11,11 +11,11 @@ terrain) are hard constraints that every SQP iterate holds. The outputs are trai
 
 This repository is [qiayuanl/roto](https://github.com/qiayuanl/roto) with one more robot, the EngineAI (众擎) T800 Pro,
 whose waist has a single yaw joint: [assets/t800pro](assets/t800pro/README.md). It adds the asset directory and
-fifteen tools, `tools/build_t800pro_model.py`, `tools/fit_robot_height.py`, `tools/check_waist_bend.py`,
+sixteen tools, `tools/build_t800pro_model.py`, `tools/fit_robot_height.py`, `tools/check_waist_bend.py`,
 `tools/select_stems.py`, `tools/audit_stems.py`, `tools/summarize_run.py`, `tools/group_run.py`,
 `tools/train_stems.py`, `tools/render_clip.py`, `tools/review_gallery.py`, `tools/side_balance.py`,
-`tools/support_check.py`, `tools/contact_check.py`, `tools/ground_clips.py` and `tools/resolve_stopped.py`, and two
-scripts that run them in order for any robot, `tools/bones_seed_pipeline.sh` and `tools/scan_height_ratio.sh`
+`tools/support_check.py`, `tools/contact_check.py`, `tools/ground_clips.py`, `tools/to_any4hdmi.py` and
+`tools/resolve_stopped.py`, and two scripts that run them in order for any robot, `tools/bones_seed_pipeline.sh` and `tools/scan_height_ratio.sh`
 ([the workflow, in Chinese](docs/bones_seed_workflow.zh.md)); the roto source is unchanged, and one test takes the dropped collider links per robot.
 
 ```
