@@ -224,6 +224,21 @@ uv --project venv/mjlab run python joint_stats_any4hdmi.py /data1/user/mimiclite
 同一种方法做出来的数据集，同一个关节的均值和标准差大致接近；某个数据集的均值偏到别处、用到的范围更宽或抖动
 更大，说明它的解法不同。各数据集的动作内容本来就不一样，小的差别不说明问题。
 
+### 重定向结果左右对称吗（镜像成对检查）
+
+BONES-SEED 的每段动作都有一份镜像版本（文件名以 `_M` 结尾）。重定向如果对左右两侧一视同仁，镜像片段的右关节
+应当逐帧等于原片段的左关节（横滚、偏航取相反数）。`tools/mirror_balance_any4hdmi.py` 抽一批成对的片段逐帧比较，
+按关节报告偏差的均值（`bias`）和均方根（`rms`）：
+
+```
+uv --project venv/mjlab run python mirror_balance_any4hdmi.py /data1/user/mimiclite_g1_roto/datasets/roto_bones_seed
+```
+
+`bias` 接近 0 是对称的；偏出十几度，说明同一个姿态两侧被解成了不同的角度，原因是绑定（人体表面点到机器人表面
+的对应）或求解不对称，用这份数据训练的策略会把这个偏差学进去。`rms` 大而 `bias` 小，只是同一动作两次求解之间的
+散布，手臂这种有冗余的部位会这样。它和 `side_balance.py` 回答的是同一个问题，区别是这个工具读转换后的数据集，
+不需要 `roto run` 的原始输出。
+
 ### 髋关节绕到另一组解（姿态检查）
 
 三个转轴的髋关节，同一个大腿方向有两组角度可以到达：正常的一组，以及横滚和偏航都转过去很多的一组。机器人的关节
