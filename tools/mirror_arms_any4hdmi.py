@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Give both arms of a mirror-paired dataset the solve of one side.
 
-    mirror_arms_any4hdmi.py SRC DEST [--side left] [--joints REGEX] [--suffix _M] [--workers N]
+    mirror_arms_any4hdmi.py SRC DEST [--side left] [--joints REGEX] [--suffix _M] [--max-length-diff N]
+                            [--drop-unpaired] [--workers N]
 
 SRC is an any4hdmi dataset directory (it holds manifest.json) whose clips come in pairs: a clip and its mirrored copy,
 the same name with --suffix before ``.npz`` (BONES-SEED: ``_M``). DEST is the dataset to write; SRC is not changed.
@@ -23,9 +24,12 @@ the waist joints: their rms should be a few degrees at most), because the arm an
 robot's joint ranges are mirror symmetric; the transplanted arm was free of collisions in the mirrored solve and is
 not tested again against the body of this clip.
 
-A clip without a partner, or a pair whose lengths differ, is copied unchanged and counted; --drop-unpaired leaves
-such clips out (and out of the views). The manifest, the views and every other file of SRC are copied; the manifest's
-``num_motions`` and ``total_hours`` are set to what DEST holds. It needs numpy.
+The two clips of a pair are solved apart and can differ by a frame or two in length. Up to --max-length-diff frames
+(default 3) the exchange is done over the frames both have, and the last frames of the longer clip take the arm of
+the partner's last frame. A pair that differs by more, and a clip without a partner, cannot be given the other side's
+solve: they are copied unchanged and counted, or left out (and out of the views) with --drop-unpaired. The manifest,
+the views and every other file of SRC are copied; the manifest's ``num_motions`` and ``total_hours`` are set to what
+DEST holds. It needs numpy.
 """
 import argparse
 import json
@@ -44,23 +48,31 @@ TAKE: list[int] = []
 GIVE: list[int] = []
 SIGN: np.ndarray = np.zeros(0)
 SUFFIX = "_M"
+MAX_DIFF = 3
+DROP = False
 
 
 def pair(rel: str):
-    """Write a clip and its mirror with the arms exchanged; returns (clips written, frames, exchanged)."""
+    """Write a clip and its mirror with the arms exchanged; returns (clips written, frames, exchanged, length diff)."""
     a, b = SRC / rel, SRC / (rel[:-4] + SUFFIX + ".npz")
     qa, qb = np.load(a)["qpos"], np.load(b)["qpos"]
-    out = 0
-    if len(qa) == len(qb):
+    diff = abs(len(qa) - len(qb))
+    if diff > MAX_DIFF:
+        if DROP:
+            return 0, 0, 0, diff
+        out = 0
+    else:
+        ia = np.minimum(np.arange(len(qa)), len(qb) - 1)      # the partner's frame for each frame of this clip
+        ib = np.minimum(np.arange(len(qb)), len(qa) - 1)
         na, nb = qa.copy(), qb.copy()
-        na[:, GIVE] = SIGN * qb[:, TAKE]
-        nb[:, GIVE] = SIGN * qa[:, TAKE]
+        na[:, GIVE] = SIGN * qb[ia][:, TAKE]
+        nb[:, GIVE] = SIGN * qa[ib][:, TAKE]
         qa, qb, out = na, nb, 1
     for path, q in ((a, qa), (b, qb)):
         dest = DEST / path.relative_to(SRC)
         dest.parent.mkdir(parents=True, exist_ok=True)
         np.savez(dest, qpos=q.astype(np.float32))
-    return 2, len(qa) + len(qb), out
+    return 2, len(qa) + len(qb), out, diff
 
 
 def single(rel: str):
@@ -71,13 +83,14 @@ def single(rel: str):
 
 
 def main() -> None:
-    global SRC, DEST, TAKE, GIVE, SIGN, SUFFIX
+    global SRC, DEST, TAKE, GIVE, SIGN, SUFFIX, MAX_DIFF, DROP
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("src", type=Path)
     ap.add_argument("dest", type=Path)
     ap.add_argument("--side", choices=("left", "right"), default="left", help="the side whose solve both arms get")
     ap.add_argument("--joints", default="shoulder|elbow|wrist", help="regex: the joints of the arm")
     ap.add_argument("--suffix", default="_M")
+    ap.add_argument("--max-length-diff", type=int, default=3, help="frames a pair may differ in length")
     ap.add_argument("--drop-unpaired", action="store_true")
     ap.add_argument("--workers", type=int, default=min(32, os.cpu_count() or 1))
     args = ap.parse_args()
@@ -93,7 +106,7 @@ def main() -> None:
     TAKE = [names.index(f"{args.side}_{j}") for j in arm]
     GIVE = [names.index(f"{other}_{j}") for j in arm]
     SIGN = np.array([-1.0 if re.search("roll|yaw", j) else 1.0 for j in arm], dtype=np.float32)
-    SUFFIX = args.suffix
+    SUFFIX, MAX_DIFF, DROP = args.suffix, args.max_length_diff, args.drop_unpaired
     print(f"{other} arm := sign * {args.side} arm of the mirrored clip, for: "
           + ", ".join(f"{j} ({'+' if s > 0 else '-'})" for j, s in zip(arm, SIGN)))
     motions_name = m.get("motions_subdir", "motions")
@@ -106,9 +119,13 @@ def main() -> None:
     singles = [r for r in rels if r not in paired]
     args.dest.mkdir(parents=True, exist_ok=True)
     clips = frames = exchanged = 0
+    diffs, far = [], []
     with multiprocessing.get_context("fork").Pool(args.workers) as pool:
-        for k, (c, f, x) in enumerate(pool.imap_unordered(pair, pairs, chunksize=32)):
+        for k, (r, (c, f, x, d)) in enumerate(zip(pairs, pool.imap(pair, pairs, chunksize=32))):
             clips, frames, exchanged = clips + c, frames + f, exchanged + x
+            diffs.append(d)
+            if d > args.max_length_diff:
+                far.append(r)
             if (k + 1) % 10000 == 0:
                 print(f"  {k + 1}/{len(pairs)} pairs", file=sys.stderr, flush=True)
         if not args.drop_unpaired:
@@ -116,7 +133,10 @@ def main() -> None:
                 clips, frames = clips + c, frames + f
     # everything else of SRC: the views and whatever else lies beside the motions
     prefix = motions_name + "/"
-    gone = {r[len(prefix):] for r in singles} if args.drop_unpaired else set()
+    gone = set()
+    if args.drop_unpaired:
+        gone = {r[len(prefix):] for r in singles} | {r[len(prefix):] for r in far}
+        gone |= {r[len(prefix):-4] + tail for r in far}
     for p in sorted(args.src.rglob("*")):
         rel = p.relative_to(args.src)
         if p.is_dir() or rel.parts[0] in (motions_name, ".cache") or rel.name == "manifest.json":
@@ -132,9 +152,13 @@ def main() -> None:
     if "total_hours" in m:
         m["total_hours"] = frames * float(m["timestep"]) / 3600
     (args.dest / "manifest.json").write_text(json.dumps(m, indent=2) + "\n")
-    print(f"{args.dest}: {clips} clips, {frames} frames; {exchanged} pairs exchanged, "
-          f"{len(pairs) - exchanged} pairs of different lengths copied unchanged, {len(singles)} clips without a "
-          f"partner {'left out' if args.drop_unpaired else 'copied unchanged'}")
+    diffs = np.array(diffs)
+    what = "left out" if args.drop_unpaired else "copied unchanged"
+    print(f"{args.dest}: {clips} clips, {frames} frames; {exchanged} pairs exchanged, of them "
+          f"{int(((diffs > 0) & (diffs <= args.max_length_diff)).sum())} with lengths that differ by 1 to "
+          f"{args.max_length_diff} frames; {len(far)} pairs that differ by more {what}"
+          + (f" (by {int(diffs[diffs > args.max_length_diff].min())} to {int(diffs.max())} frames)" if far else "")
+          + f"; {len(singles)} clips without a partner {what}")
 
 
 if __name__ == "__main__":
