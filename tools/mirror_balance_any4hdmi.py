@@ -10,8 +10,9 @@ mirror image, so a retargeter that treats both sides alike gives, frame by frame
     right joint of the mirrored clip  =  sign * left joint of the original clip
 
 with sign +1 for a joint whose axis keeps its sense under the mirror (pitch, knee, elbow) and -1 for one that
-turns round (roll, yaw). The tool takes --sample pairs at random (default 1500, all when there are fewer) and, for
-every joint that has a ``left_`` and a ``right_`` version, prints
+turns round (roll, yaw). A joint of the trunk that has no side (the waist) is compared with itself in the mirrored
+clip in the same way. The tool takes --sample pairs at random (default 1500, all when there are fewer) and, for every
+joint that has a ``left_`` and a ``right_`` version and then for every other joint, prints
 
     sign        +1 or -1, whichever fits the data better
     left        the mean angle of the left joint in the original clips, in degrees
@@ -73,6 +74,10 @@ def main() -> None:
         raise SystemExit("no joint with a left_ and a right_ version in qpos_names of the manifest")
     LEFT = [names.index("left_" + j) for j in joints]
     RIGHT = [names.index("right_" + j) for j in joints]
+    middle = [n for n in names[7:] if not n.startswith(("left_", "right_"))]
+    joints += middle
+    LEFT += [names.index(n) for n in middle]
+    RIGHT += [names.index(n) for n in middle]
     motions = args.dataset / m.get("motions_subdir", "motions")
     print(f"scanning {motions}", file=sys.stderr, flush=True)
     files = {str(p) for p in motions.rglob("*.npz")}
